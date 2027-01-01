@@ -139,7 +139,6 @@ internal fun BoxScope.ReaderToolbars(
             progressLabel = "${currentChapter + 1} / ${book.chapters.size} · ${(chapterProgress.coerceIn(0f, 1f) * 100).toInt()}%",
             readerNight = settings.readingDark,
             onToggleDayNight = settings::toggleReaderDayNight,
-            onToggleToc = menu.toc,
             onShowAnnotations = { annotations.panelVisible = true },
             onFloating = { menu.floating(publication.snapshot()) },
             onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },

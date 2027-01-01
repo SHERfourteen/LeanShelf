@@ -123,6 +123,14 @@ internal fun ReaderSettingsSheet(
                         }
                         Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    SettingsGroup(I18n.t("toc.title")) {
+                        Text(I18n.t("settings.toc_side_title"))
+                        SettingChoices(
+                            listOf(I18n.t("settings.toc_side_left"), I18n.t("settings.toc_side_right")),
+                            if (settings.tocSide == "right") 1 else 0,
+                        ) { settings.updateTocSide(if (it == 1) "right" else "left") }
+                        Text(I18n.t("settings.toc_side_desc"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     SettingsGroup(I18n.t("settings.layout_group")) {
                         SettingValueSlider(I18n.t("settings.line_spacing"), layout.lineSpacing, 1f..3f, manualTypography) {
                             settings.updateLayout { copy(lineSpacing = it) }

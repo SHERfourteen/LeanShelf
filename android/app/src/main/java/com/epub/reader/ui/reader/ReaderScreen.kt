@@ -286,15 +286,20 @@ internal fun ReaderScreen(
             cscPopupCorrection?.let { correction ->
                 CorrectionPopup(correction, cscPopupPosition, annotations::saveCorrection) { cscPopupCorrection = null }
             }
-            // Left-edge inset pull strip for TOC drawer; starts inside the system back-gesture strip.
+            // Inset edge pull strip for TOC drawer; side follows settings.tocSide and avoids the system back strip.
             if (!covered) {
+                val tocFromRight = settings.tocSide == "right"
                 ReaderEdgeTocHandle(
                     enabled = true,
+                    fromRight = tocFromRight,
                     onOpenToc = { menu.toc() },
                     onTap = { if (!controls.settingsVisible) controls.toggle() },
-                    modifier = Modifier.align(Alignment.CenterStart)
+                    modifier = Modifier
+                        .then(
+                            if (tocFromRight) Modifier.align(Alignment.CenterEnd).padding(end = 28.dp)
+                            else Modifier.align(Alignment.CenterStart).padding(start = 28.dp)
+                        )
                         .fillMaxHeight(0.75f)
-                        .padding(start = 28.dp)
                         .width(56.dp),
                 )
             }

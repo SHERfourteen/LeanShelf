@@ -3,6 +3,8 @@ package com.zhongbai233.epub.reader.ui.reader
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.zhongbai233.epub.reader.model.*
 import com.zhongbai233.epub.reader.rememberReaderExports
 import com.zhongbai233.epub.reader.ui.library.BookPresentation
@@ -29,11 +31,13 @@ internal fun ReaderHost(
         vm.showReviewPanel || syncDialogVisible || floating.menu || vm.receivingSharedBooks ||
         vm.errorMessage != null || (vm.showUpdateDialog && vm.updateInfo != null)
 
+    CompositionLocalProvider(LocalLayoutDirection provides (if (settings.tocSide == "right") LayoutDirection.Rtl else LayoutDirection.Ltr)) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 TocDrawerContent(
                     toc = book.toc,
                     currentChapter = vm.currentChapter,
@@ -46,9 +50,11 @@ internal fun ReaderHost(
                         scope.launch { drawerState.close() }
                     },
                 )
+                }
             }
         },
     ) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val menu = ReaderMenuActions(
             back = closeReader,
             toc = { scope.launch { drawerState.open() } },
@@ -72,6 +78,8 @@ internal fun ReaderHost(
             onSelectionObserved = vm.readerSelectionObserver,
         )
         ReaderSheets(vm, book, syncDialogVisible, openSync)
+      }
+    }
     }
 }
 

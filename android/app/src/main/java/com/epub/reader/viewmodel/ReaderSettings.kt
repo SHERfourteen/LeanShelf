@@ -56,6 +56,7 @@ internal class ReaderSettings(
         const val BG_IMAGE_ALPHA = "reader_bg_image_alpha"
         const val LANGUAGE = "reader_language"
         const val SHOW_IMMERSIVE_STATUS = "show_immersive_status"
+        const val TOC_SIDE = "reader.toc_side"
         const val LINE_SPACING = "line_spacing"
         const val PARA_SPACING = "para_spacing"
         const val TEXT_INDENT = "text_indent"
@@ -88,6 +89,8 @@ internal class ReaderSettings(
     }
     var showImmersiveStatus by mutableStateOf(true)
         private set
+    var tocSide by mutableStateOf("left")
+        private set
     var systemFonts by mutableStateOf<List<FontItem>>(emptyList())
         private set
 
@@ -114,6 +117,7 @@ internal class ReaderSettings(
             }
         readerLanguage = I18n.normalize(prefs.getString(LANGUAGE, "auto") ?: "auto")
         showImmersiveStatus = prefs.getBoolean(SHOW_IMMERSIVE_STATUS, true)
+        tocSide = if (prefs.getString(TOC_SIDE, "left") == "right") "right" else "left"
         I18n.setLanguage(readerLanguage)
     }
 
@@ -190,6 +194,12 @@ internal class ReaderSettings(
     fun updateShowImmersiveStatus(show: Boolean) {
         showImmersiveStatus = show
         prefs.edit().putBoolean(SHOW_IMMERSIVE_STATUS, showImmersiveStatus).apply()
+    }
+
+    fun updateTocSide(side: String) {
+        val normalized = if (side == "right") "right" else "left"
+        tocSide = normalized
+        prefs.edit().putString(TOC_SIDE, normalized).apply()
     }
 }
 

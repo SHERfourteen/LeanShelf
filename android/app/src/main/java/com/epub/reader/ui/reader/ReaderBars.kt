@@ -7,7 +7,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DarkMode
@@ -34,7 +33,6 @@ internal fun ReaderBottomPanel(
     progressLabel: String,
     readerNight: Boolean,
     onToggleDayNight: () -> Unit,
-    onToggleToc: () -> Unit,
     onShowAnnotations: () -> Unit,
     onFloating: () -> Unit,
     onOpenCorrection: () -> Unit,
@@ -59,7 +57,6 @@ internal fun ReaderBottomPanel(
                 fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ReaderPanelItem(Modifier.weight(1f), Icons.AutoMirrored.Filled.FormatListBulleted, I18n.t("toc.title")) { onClosePanel(); onToggleToc() }
                 ReaderPanelItem(Modifier.weight(1f), if (readerNight) Icons.Default.LightMode else Icons.Default.DarkMode,
                     I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { onToggleDayNight() }
                 ReaderPanelItem(Modifier.weight(1f), Icons.Default.BookmarkBorder, I18n.t("annotations.bookmarks")) { onClosePanel(); onShowAnnotations() }
