@@ -288,6 +288,18 @@ internal fun ReaderScreen(
             cscPopupCorrection?.let { correction ->
                 CorrectionPopup(correction, cscPopupPosition, annotations::saveCorrection) { cscPopupCorrection = null }
             }
+            // Left-edge inset pull strip for TOC drawer; starts inside the system back-gesture strip.
+            if (!covered) {
+                ReaderEdgeTocHandle(
+                    enabled = true,
+                    onOpenToc = { menu.toc() },
+                    onTap = { if (!controls.settingsVisible) controls.toggle() },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                        .fillMaxHeight(0.75f)
+                        .padding(start = 28.dp)
+                        .width(56.dp),
+                )
+            }
             ReaderToolbars(
                 controls, menu, settings, speech, publication, annotations,
                 book, currentChapter, chapter, progress.history.lastOrNull(), navigationPulse, syncingProgress,
