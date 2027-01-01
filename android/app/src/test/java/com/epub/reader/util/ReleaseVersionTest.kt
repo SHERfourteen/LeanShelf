@@ -17,11 +17,12 @@ class ReleaseVersionTest {
 
     @Test fun apkSelectionUsesDeviceAbiInsteadOfReleaseOrdering() {
         val assets = listOf("x86_64", "armeabi-v7a", "arm64-v8a").map {
-            "RustEpubReader-Android-$it-v2.0.0.apk" to "https://example.invalid/$it.apk"
+            "LeanShelf-Android-$it-v1.0.1.apk" to "https://example.invalid/$it.apk"
         }
         assertEquals("https://example.invalid/arm64-v8a.apk", matchingApk(assets, listOf("arm64-v8a", "armeabi-v7a")))
         assertEquals("https://example.invalid/x86_64.apk", matchingApk(assets, listOf("x86_64")))
         assertNull(matchingApk(assets, listOf("unsupported")))
         assertNull(matchingApk(listOf("Other-Android-arm64-v8a.apk" to "https://example.invalid/other.apk"), listOf("arm64-v8a")))
+        assertNull(matchingApk(listOf("RustEpubReader-Android-arm64-v8a-v2.0.0.apk" to "https://example.invalid/upstream.apk"), listOf("arm64-v8a")))
     }
 }

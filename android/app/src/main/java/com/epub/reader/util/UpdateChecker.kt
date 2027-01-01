@@ -15,14 +15,13 @@ import java.net.URL
  */
 object UpdateChecker {
     private const val TAG = "UpdateChecker"
-    private const val OWNER = "zhongbai2333"
-    private const val REPO = "RustEpubReader"
+    private const val OWNER = "SHERfourteen"
+    private const val REPO = "LeanShelf"
     private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 
     data class UpdateInfo(
         val tagName: String,
         val releaseName: String,
-        val cdnDownloadUrl: String,
         val githubDownloadUrl: String
     )
 
@@ -36,7 +35,7 @@ object UpdateChecker {
             val conn = URL(API_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "RustEpubReader-Android/1.0")
+            conn.setRequestProperty("User-Agent", "LeanShelf-Android")
             conn.connectTimeout = 10_000
             conn.readTimeout = 10_000
 
@@ -67,12 +66,10 @@ object UpdateChecker {
             val githubDownloadUrl = matchingApk(candidates, Build.SUPPORTED_ABIS.toList())
 
             val resolvedGithubUrl = githubDownloadUrl?.takeIf { it.isNotBlank() } ?: releasePageUrl
-            val resolvedCdnUrl = getAcceleratedUrl(resolvedGithubUrl)
 
             UpdateInfo(
                 tagName = tagName,
                 releaseName = releaseName,
-                cdnDownloadUrl = resolvedCdnUrl,
                 githubDownloadUrl = resolvedGithubUrl
             )
         } catch (e: Exception) {
@@ -81,13 +78,4 @@ object UpdateChecker {
         }
     }
 
-    private fun getAcceleratedUrl(originalUrl: String): String {
-        val marker = "/releases/download/"
-        val idx = originalUrl.indexOf(marker)
-        if (idx >= 0) {
-            val tail = originalUrl.substring(idx + marker.length)
-            return "https://dl.zhongbai233.com/release/$tail"
-        }
-        return originalUrl
-    }
 }

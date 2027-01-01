@@ -99,14 +99,6 @@ internal fun AppAlerts(vm: ReaderViewModel) {
                         TextButton(
                             onClick = {
                                 vm.dismissUpdateDialog()
-                                runCatching { uriHandler.openUri(info.cdnDownloadUrl) }
-                            }
-                        ) {
-                            Text(I18n.t("update.download_cdn"))
-                        }
-                        TextButton(
-                            onClick = {
-                                vm.dismissUpdateDialog()
                                 runCatching { uriHandler.openUri(info.githubDownloadUrl) }
                             }
                         ) {

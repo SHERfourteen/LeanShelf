@@ -99,7 +99,7 @@ fun SyncScreen(vm: ReaderViewModel, onLibrary: () -> Unit = {}, onBack: (() -> U
                         onRemovePaired = { nearby.discovery.remove(it) },
                         onOpenGithubFeedback = {
                             uriHandler.openUri(
-                                "https://github.com/zhongbai2333/RustEpubReader/issues/new/choose"
+                                "https://github.com/SHERfourteen/LeanShelf/issues/new/choose"
                             )
                         },
                     )

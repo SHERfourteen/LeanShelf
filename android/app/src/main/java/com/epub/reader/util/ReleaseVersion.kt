@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.util
 
 /** Only stable numeric release tags are eligible for update notices. */
@@ -18,7 +19,7 @@ internal fun isNewerRelease(remote: String, current: String): Boolean {
 internal fun matchingApk(assets: List<Pair<String, String>>, supportedAbis: List<String>): String? {
     for (abi in supportedAbis) {
         assets.firstOrNull { (name, url) ->
-            name.startsWith("RustEpubReader-Android-$abi-") && name.endsWith(".apk") && url.isNotBlank()
+            name.startsWith("LeanShelf-Android-$abi-") && name.endsWith(".apk") && url.isNotBlank()
         }?.let { return it.second }
     }
     return null
