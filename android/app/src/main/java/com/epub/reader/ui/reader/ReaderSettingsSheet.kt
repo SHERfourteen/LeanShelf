@@ -1,6 +1,9 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
@@ -103,9 +113,9 @@ internal fun ReaderSettingsSheet(
                                 modifier = Modifier.size(48.dp).semantics { contentDescription = I18n.t("settings.font_larger") },
                             ) { Text("A", style = MaterialTheme.typography.headlineMedium) }
                         }
-                        Slider(
-                            value = layout.fontSize, valueRange = 12f..40f, enabled = manualTypography,
-                            onValueChange = { settings.updateLayout { copy(fontSize = it) } },
+                        DragOnlyStepSlider(
+                            value = layout.fontSize, range = 12f..40f, step = 1f, enabled = manualTypography,
+                            onChange = { settings.updateLayout { copy(fontSize = it) } },
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         FontChoice(I18n.t("settings.chinese_font"), layout.fontFamily, manualTypography) { fontPicker = true }
@@ -142,7 +152,7 @@ internal fun ReaderSettingsSheet(
                             settings.updateLayout { copy(paraSpacing = it) }
                         }
                         SettingValueSlider(I18n.t("settings.text_indent"), layout.textIndent.toFloat(), 0f..4f,
-                            cssPolicy == "none", "${layout.textIndent} ${I18n.t("settings.chars")}") {
+                            cssPolicy == "none", "${layout.textIndent} ${I18n.t("settings.chars")}", step = 1f) {
                             settings.updateLayout { copy(textIndent = it.toInt()) }
                         }
                         SettingValueSlider(I18n.t("settings.heading_scale"), layout.titleFontScale, 1f..2.5f, cssPolicy == "none") {
@@ -292,10 +302,82 @@ private fun SettingChoices(labels: List<String>, selected: Int, onSelect: (Int)-
 @Composable
 private fun SettingValueSlider(
     title: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean,
-    label: String = "%.1f".format(I18n.locale, value), onChange: (Float) -> Unit,
+    label: String = "%.1f".format(I18n.locale, value), step: Float = 0.1f, onChange: (Float) -> Unit,
 ) {
     Column { Row(Modifier.fillMaxWidth()) { Text(title,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f)); Text(label,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-        Slider(value=value.coerceIn(range.start,range.endInclusive),onValueChange=onChange,valueRange=range,enabled=enabled)
+        DragOnlyStepSlider(value=value.coerceIn(range.start,range.endInclusive), range=range, step=step, enabled=enabled, onChange=onChange)
+    }
+}
+
+/**
+ * A stepped slider that only changes on horizontal drag. Tapping the track does
+ * nothing, and the value moves relative to where the drag started (never jumps to
+ * the touch point), so a stray tap or a vertical sheet scroll cannot alter typography.
+ */
+@Composable
+private fun DragOnlyStepSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Float) -> Unit,
+) {
+    val steps = remember(range, step) {
+        val count = kotlin.math.round((range.endInclusive - range.start) / step).toInt()
+        List(count + 1) { range.start + it * step }
+    }
+    val coerced = value.coerceIn(range.start, range.endInclusive)
+    val currentIndex = steps.indices.minByOrNull { kotlin.math.abs(steps[it] - coerced) } ?: 0
+    val latestIndex by rememberUpdatedState(currentIndex)
+    val latestOnChange by rememberUpdatedState(onChange)
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val inactiveColor = MaterialTheme.colorScheme.surfaceVariant
+    var widthPx by remember { mutableStateOf(0f) }
+    var startX by remember { mutableStateOf(0f) }
+    var startIndex by remember { mutableStateOf(0) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(coerced, range, steps.size - 1)
+                if (enabled) setProgress { target ->
+                    val idx = steps.indices.minByOrNull { kotlin.math.abs(steps[it] - target.coerceIn(range.start, range.endInclusive)) } ?: 0
+                    latestOnChange(steps[idx])
+                    true
+                }
+            }
+            .pointerInput(enabled, steps) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        startX = offset.x
+                        startIndex = latestIndex
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val usable = (widthPx - 24.dp.toPx()).coerceAtLeast(1f)
+                        val delta = kotlin.math.round((change.position.x - startX) / usable * (steps.size - 1)).toInt()
+                        val idx = (startIndex + delta).coerceIn(0, steps.size - 1)
+                        if (idx != latestIndex) latestOnChange(steps[idx])
+                    },
+                )
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cy = size.height / 2f
+            val thumbRadius = 10.dp.toPx()
+            val trackHeight = 4.dp.toPx()
+            val left = thumbRadius
+            val right = size.width - thumbRadius
+            drawLine(inactiveColor, Offset(left, cy), Offset(right, cy), strokeWidth = trackHeight, cap = StrokeCap.Round)
+            val fraction = if (steps.size > 1) currentIndex.toFloat() / (steps.size - 1) else 0f
+            val thumbX = left + (right - left) * fraction
+            if (thumbX > left) drawLine(activeColor, Offset(left, cy), Offset(thumbX, cy), strokeWidth = trackHeight, cap = StrokeCap.Round)
+            drawCircle(activeColor, radius = thumbRadius, center = Offset(thumbX, cy))
+        }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
