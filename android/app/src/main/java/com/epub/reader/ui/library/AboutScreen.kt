@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
 import androidx.compose.foundation.Image
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,7 +65,7 @@ fun AboutScreen(
             // ── App Logo ──
             Image(
                 painter = painterResource(R.drawable.app_icon),
-                contentDescription = I18n.t("about.app_name"),
+                contentDescription = stringResource(R.string.app_name),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(96.dp).clip(ReaderGeometry.Shape),
             )
@@ -72,7 +74,7 @@ fun AboutScreen(
 
             // ── App Name ──
             Text(
-                text = I18n.t("about.app_name"),
+                text = stringResource(R.string.app_name),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -85,17 +87,42 @@ fun AboutScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = I18n.t("about.author_line"),
+                text = I18n.t("about.lean_tagline"),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = I18n.t("about.lean_based_on"),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp,
+            )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(28.dp))
             HorizontalDivider()
             Spacer(Modifier.height(24.dp))
 
             // ── Buttons ──
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        uriHandler.openUri("https://github.com/SHERfourteen/LeanShelf")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = ReaderGeometry.Shape,
+                contentPadding = ReaderGeometry.ButtonPadding,
+            ) {
+                Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(I18n.t("about.lean_repo"), fontSize = 14.sp)
+            }
+
+            Spacer(Modifier.height(12.dp))
+
             OutlinedButton(
                 onClick = {
                     runCatching {
@@ -108,7 +135,7 @@ fun AboutScreen(
             ) {
                 Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(I18n.t("about.github_repo"), fontSize = 14.sp)
+                Text(I18n.t("about.upstream_repo"), fontSize = 14.sp)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -161,9 +188,9 @@ fun AboutScreen(
             )
             Spacer(Modifier.height(12.dp))
             OpenSourceEntry(
-                name = "egui / eframe",
-                license = "MIT / Apache 2.0",
-                url = "https://github.com/emilk/egui",
+                name = "RustEpubReader (upstream)",
+                license = "Apache 2.0",
+                url = "https://github.com/zhongbai2333/RustEpubReader",
                 uriHandler = { uriHandler.openUri(it) },
             )
             Spacer(Modifier.height(8.dp))
