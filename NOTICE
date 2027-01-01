@@ -1,3 +1,30 @@
+LeanShelf — Derivative Work Attribution
+=======================================
+
+This product is a derivative work of RustEpubReader:
+  RustEpubReader — https://github.com/zhongbai2333/RustEpubReader
+  Copyright (c) zhongbai233 and RustEpubReader contributors
+  Licensed under the Apache License, Version 2.0
+
+Modifications in LeanShelf are Copyright (c) 2027 LeanShelf contributors
+and are licensed under the Apache License, Version 2.0.
+All original upstream copyrights and notices are preserved.
+
+Additional third-party dependencies introduced by LeanShelf:
+
+------------------------------------------------------------------------
+pinyin (Rust crate)
+------------------------------------------------------------------------
+Source: https://crates.io/crates/pinyin
+License: MIT
+
+------------------------------------------------------------------------
+unicode-normalization (Rust crate)
+------------------------------------------------------------------------
+Source: https://crates.io/crates/unicode-normalization
+License: MIT OR Apache-2.0
+
+
 RustEpubReader — Third-Party Notices
 =====================================
 
@@ -49,3 +76,13 @@ kotlinx.serialization
 Copyright (c) JetBrains s.r.o. and Kotlin contributors
 GitHub: https://github.com/Kotlin/kotlinx.serialization
 License: Apache License 2.0
+
+------------------------------------------------------------------------
+rquickjs-sys / QuickJS (vendored in vendor/rquickjs-sys)
+------------------------------------------------------------------------
+rquickjs-sys: https://crates.io/crates/rquickjs-sys (MIT)
+QuickJS: https://bellard.org/quickjs/ (MIT)
+Copyright (c) Fabrice Bellard and Charlie Gordon
+Licensed under the MIT License (see vendor/rquickjs-sys/quickjs/LICENSE).
+Local modification: vendor/rquickjs-sys/build.rs adds libclang resource
+header discovery for Windows/Android cross-compilation.
