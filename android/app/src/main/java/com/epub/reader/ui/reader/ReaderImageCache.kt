@@ -9,8 +9,8 @@ import kotlinx.coroutines.sync.withLock
 
 /** Shared by the current, underlying and curled-back page compositions. */
 internal object ReaderImageCache {
-    // Enough for three maximum-size decoded pages, bounded independently of book length.
-    private val cache = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
+    // Enough for three decoded pages without pinning a large graphics heap across chapters.
+    private val cache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount + key.length * 2
     }
     private val decodeLock = Mutex()
@@ -41,6 +41,11 @@ internal object ReaderImageCache {
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.also { cache.put(data, it) }
         }.getOrNull()
+    }
+    /** Drop cached page bitmaps when leaving the reader (references only, never recycle). */
+    fun clear() {
+        synchronized(cache) { cache.evictAll() }
+        synchronized(boundsCache) { boundsCache.evictAll() }
     }
     // Eviction drops the cache reference; visible Compose layers may still use the bitmap.
     // Do not recycle it while those layers are drawing.

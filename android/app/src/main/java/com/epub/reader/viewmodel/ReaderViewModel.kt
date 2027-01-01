@@ -282,7 +282,19 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun refreshShelfFromDisk() {
         val summary = importer.reloadAndScan()
         if (summary.failures > 0) addLog("Library scan: ${summary.failures} file(s) unavailable")
+        val backfilled = backfillTaxonomyAfterImport()
+        if (summary.imported > 0 || backfilled) library.reload()
     }
+
+    /** Idempotent metadata backfill for newly imported books; call on Library.disk. */
+    private fun backfillTaxonomyAfterImport(): Boolean = runCatching {
+        val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"backfill\"}") ?: return false)
+        if (!reply.getBoolean("ok")) {
+            addLog("Taxonomy backfill failed: ${reply.optString("error")}")
+            return false
+        }
+        reply.optJSONObject("result")?.optInt("updated", 0)?.let { it > 0 } ?: false
+    }.getOrDefault(false)
 
     private fun loadLibrary() {
         val snapshot = library.shelf
@@ -461,7 +473,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             val summary = importer.importBatch(uris, progress = { index ->
                 opener.showImportProgress(index, uris.size)
             }, text = textImport::open)
-            if (summary.imported > 0) loadLibrary()
+            withContext(Library.disk) {
+                if (backfillTaxonomyAfterImport()) library.reload()
+            }
+            loadLibrary()
             val notice = summary.message()
             if (notice.isNotBlank()) Toast.makeText(context, notice, Toast.LENGTH_SHORT).show()
             if (summary.imported == 0) summary.firstFailure?.let {
@@ -623,8 +638,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun refreshAfterSync() {
-        loadLibrary()
-        if (currentBookUri != null && library.books.none { it.uri == currentBookUri }) closeBook()
+        viewModelScope.launch {
+            withContext(Library.disk) {
+                if (backfillTaxonomyAfterImport()) library.reload()
+            }
+            loadLibrary()
+            if (currentBookUri != null && library.books.none { it.uri == currentBookUri }) closeBook()
+        }
     }
 
     override fun onCleared() {

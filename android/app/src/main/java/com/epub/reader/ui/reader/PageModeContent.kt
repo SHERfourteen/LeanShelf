@@ -939,7 +939,7 @@ private fun PageRenderLayer(
     latinFamily: FontFamily? = null,
 ) {
     androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize().background(bgColor).graphicsLayer { clip = true }
+        modifier = Modifier.fillMaxSize().background(bgColor)
     ) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxSize().padding(top = topPaddingDp, bottom = bottomPaddingDp)

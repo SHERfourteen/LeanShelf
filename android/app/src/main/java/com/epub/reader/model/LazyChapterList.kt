@@ -7,7 +7,7 @@ internal class LazyChapterList(
 ) : AbstractList<Chapter>() {
     private val decoding = Any()
     private val cache = object : LinkedHashMap<Int, Chapter>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Chapter>?): Boolean = size > 8
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Chapter>?): Boolean = size > 4
     }
     val residentCount: Int get() = synchronized(cache) { cache.size }
     // Rendering may request an evicted neighbor synchronously. Never cache a failed read.

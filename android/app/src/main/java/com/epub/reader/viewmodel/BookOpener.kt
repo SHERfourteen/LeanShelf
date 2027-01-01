@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import java.io.File
 
 /** Published together on Main, after the resume chapter has been decoded successfully. */
@@ -122,6 +123,10 @@ internal class BookOpener(
         RustBridge.recordBookOpened(dataDir, path)
         if (entry.lastChapterTitle != initial.title || entry.title.isBlank()) {
             library.registerBook(book.title, path, index, initial.title)
+        }
+        runCatching {
+            val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"backfill\"}") ?: "{}")
+            if (reply.optBoolean("ok")) reply.optJSONObject("result")?.optInt("updated", 0) ?: 0 else 0
         }
         library.reload()
         return OpenedBook(

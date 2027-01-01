@@ -195,8 +195,8 @@ impl ChapterStore {
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.push_back((index, value.clone()));
         while cache.len() > 1
-            && (cache.len() > 8
-                || cache.iter().map(|(_, v)| v.cost).sum::<usize>() > 32 * 1024 * 1024)
+            && (cache.len() > 4
+                || cache.iter().map(|(_, v)| v.cost).sum::<usize>() > 12 * 1024 * 1024)
         {
             cache.pop_front();
         }

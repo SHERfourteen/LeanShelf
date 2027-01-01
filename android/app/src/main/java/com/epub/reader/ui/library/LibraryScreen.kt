@@ -1,6 +1,7 @@
 // Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
@@ -537,7 +538,11 @@ private fun BookCard(
         produceState<android.graphics.Bitmap?>(null, coverBytes) {
             value =
                 withContext(Dispatchers.IO) {
-                    coverBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    coverBytes?.let {
+                        BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply {
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        })
+                    }
                 }
         }
     val authorLine = remember(entry.authors) { entry.authors.joinToString(", ") { it.name } }

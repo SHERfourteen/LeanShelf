@@ -10,7 +10,7 @@ internal class NativeChapterList(
 ) : AbstractList<Chapter>() {
     val publicationKey = ChapterListIdentity(source)
     private val styled = object : LinkedHashMap<Int, Chapter>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Chapter>?): Boolean = size > 8
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Chapter>?): Boolean = size > 4
     }
     val residentCount: Int get() = synchronized(styled) { styled.size }
     override val size get() = source.size

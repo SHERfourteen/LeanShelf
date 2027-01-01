@@ -38,7 +38,7 @@ internal val NO_BREAK_AFTER = charArrayOf(
 )
 
 /** 分页缓存最大章节数 */
-internal const val PAGINATION_CACHE_MAX_SIZE = 10
+internal const val PAGINATION_CACHE_MAX_SIZE = 4
 
 /**
  * 页面中的渲染块。长段落可能被拆成多个片段，但仍保留其在原章节中的索引和字符偏移。

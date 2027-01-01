@@ -23,7 +23,7 @@ internal fun ReaderHost(
     val settings = vm.settings
     val scope = rememberCoroutineScope()
     // This host exists only while the full-screen reader is mounted.
-    DisposableEffect(vm) { onDispose { vm.showReadingPage(false) } }
+    DisposableEffect(vm) { onDispose { vm.showReadingPage(false); ReaderImageCache.clear() } }
     val covered = vm.isLoading || vm.textImport.visible || motion.active || drawerState.isOpen || drawerState.isAnimationRunning ||
         vm.showStatistics || vm.showSearch || vm.annotations.panelVisible || vm.contribution.visible ||
         vm.showReviewPanel || syncDialogVisible || floating.menu || vm.receivingSharedBooks ||
