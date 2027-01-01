@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.model
 
 import android.content.Context
@@ -23,6 +24,8 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
         // across activity recreation. Never put network work on this dispatcher.
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         internal val disk = Dispatchers.IO.limitedParallelism(1)
+
+        @Volatile private var taxonomyBackfilled = false
     }
 
     internal data class Shelf(
@@ -30,6 +33,7 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
         val classification: BookClassification = BookClassification(),
         val archive: List<JSONObject> = emptyList(),
         val archiveError: String? = null,
+        val taxonomy: LibraryTaxonomy = LibraryTaxonomy(),
     )
 
     @Volatile internal var shelf = Shelf()
@@ -42,7 +46,15 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
 
     fun reload() { load() }
 
+    /** One-shot backfill of author/tag registries from per-book metadata after upgrade. */
+    private fun backfillTaxonomyOnce() {
+        if (taxonomyBackfilled) return
+        taxonomyBackfilled = true
+        runCatching { RustBridge.bookTaxonomy(dataDir, "{\"action\":\"backfill\"}") }
+    }
+
     private fun load() {
+        backfillTaxonomyOnce()
         val payload = checkNotNull(RustBridge.loadLibrary(dataDir)) { "Unable to read library" }
         // Parse before publishing: failed loads retain the currently displayed shelf.
         val loaded = json.decodeFromString<List<BookEntry>>(payload).sortedByDescending { it.lastOpened }
@@ -54,10 +66,25 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
             val values = response.getJSONArray("result")
             List(values.length()) { values.getJSONObject(it) }
         }
+        val taxonomy = runCatching {
+            val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"list\"}") ?: error("Missing taxonomy"))
+            check(reply.getBoolean("ok")) { reply.optString("error") }
+            json.decodeFromString<LibraryTaxonomy>(reply.getJSONObject("result").toString())
+        }.getOrDefault(LibraryTaxonomy())
         shelf = Shelf(
             loaded, BookClassification.parse(reply.getJSONObject("result")),
             archive.getOrDefault(shelf.archive), archive.exceptionOrNull()?.message,
+            taxonomy,
         )
+    }
+
+    /** Evaluate a smart shelf rule through the Rust core and return matching book ids. */
+    fun evaluateShelf(id: String): Set<String> {
+        val request = JSONObject().put("action", "shelf-evaluate").put("id", id).toString()
+        val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, request) ?: return emptySet())
+        if (!reply.optBoolean("ok")) return emptySet()
+        val books = reply.optJSONObject("result")?.optJSONArray("books") ?: return emptySet()
+        return (0 until books.length()).mapNotNull { i -> books.optString(i).takeIf { it.isNotEmpty() } }.toSet()
     }
 
     /** Batch callers reload the shelf once after all native commits. */

@@ -1,4 +1,5 @@
-﻿package com.zhongbai233.epub.reader.model
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
+package com.zhongbai233.epub.reader.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -139,7 +140,62 @@ data class BookEntry(
     val lastCharOffset: Int = 0,
     @SerialName("last_chapter_title") val lastChapterTitle: String? = null,
     @JsonNames("lastOpened", "last_opened")
-    val lastOpened: Long = System.currentTimeMillis()
+    val lastOpened: Long = System.currentTimeMillis(),
+    /** Authors resolved from the library registry (name/sort_key filled by the bridge). */
+    val authors: List<BookAuthorRef> = emptyList(),
+    /** Tags resolved from the library registry. */
+    val tags: List<BookTagRef> = emptyList(),
+    /** unread / reading / finished */
+    val status: String = "unread",
+    val publisher: String? = null,
+    val series: String? = null,
+    @SerialName("pub_year") val pubYear: Int? = null,
+)
+
+@Serializable
+data class BookAuthorRef(
+    val id: String = "",
+    val name: String = "",
+    @SerialName("sort_key") val sortKey: String = "",
+    val role: String = "aut",
+)
+
+@Serializable
+data class BookTagRef(
+    val id: String = "",
+    val name: String = "",
+    val source: String = "manual",
+)
+
+/** Library-level registries returned by `bookTaxonomy({"action":"list"})`. */
+@Serializable
+data class LibraryAuthor(
+    val id: String = "",
+    val name: String = "",
+    @SerialName("sort_key") val sortKey: String = "",
+)
+
+@Serializable
+data class LibraryTag(
+    val id: String = "",
+    val name: String = "",
+    val color: String? = null,
+    @SerialName("parent_id") val parentId: String? = null,
+    val aliases: List<String> = emptyList(),
+)
+
+@Serializable
+data class LibraryShelf(
+    val id: String = "",
+    val name: String = "",
+    @SerialName("rule_json") val ruleJson: String = "",
+)
+
+@Serializable
+data class LibraryTaxonomy(
+    val authors: List<LibraryAuthor> = emptyList(),
+    val tags: List<LibraryTag> = emptyList(),
+    val shelves: List<LibraryShelf> = emptyList(),
 )
 
 /** epub 元数据缓存 */

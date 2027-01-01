@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! JNI bridge and bindings for the Android platform.
 
 use jni::objects::{JClass, JString};
@@ -98,6 +99,7 @@ fn to_android_last_opened(ts: u64) -> u64 {
 
 fn book_entry_to_android_json(
     data_dir: &str,
+    library: &reader_core::library::Library,
     entry: &reader_core::library::BookEntry,
 ) -> serde_json::Value {
     let config_path = if entry.id.is_empty() {
@@ -112,6 +114,34 @@ fn book_entry_to_android_json(
         )
     };
 
+    // Resolve registry references to names so the shelf can render and filter
+    // authors/tags without a second native call.
+    let authors: Vec<serde_json::Value> = entry
+        .authors
+        .iter()
+        .map(|reference| {
+            let author = library.authors.iter().find(|a| a.id == reference.id);
+            serde_json::json!({
+                "id": reference.id.clone(),
+                "name": author.map(|a| a.name.clone()).unwrap_or_default(),
+                "sort_key": author.map(|a| a.sort_key.clone()).unwrap_or_default(),
+                "role": reference.role.clone(),
+            })
+        })
+        .collect();
+    let tags: Vec<serde_json::Value> = entry
+        .tags
+        .iter()
+        .map(|reference| {
+            let tag = library.tags.iter().find(|t| t.id == reference.id);
+            serde_json::json!({
+                "id": reference.id.clone(),
+                "name": tag.map(|t| t.name.clone()).unwrap_or_default(),
+                "source": reference.source,
+            })
+        })
+        .collect();
+
     serde_json::json!({
         "id": entry.id.clone(),
         "title": entry.title.clone(),
@@ -122,6 +152,12 @@ fn book_entry_to_android_json(
         "lastCharOffset": entry.last_char_offset,
         "last_chapter_title": entry.last_chapter_title.clone(),
         "lastOpened": to_android_last_opened(entry.last_opened),
+        "authors": authors,
+        "tags": tags,
+        "status": entry.status,
+        "publisher": entry.publisher.clone(),
+        "series": entry.series.clone(),
+        "pub_year": entry.pub_year,
     })
 }
 
@@ -327,7 +363,7 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_loadLibrary(
     let entries: Vec<serde_json::Value> = library
         .books
         .iter()
-        .map(|e| book_entry_to_android_json(&data_dir, e))
+        .map(|e| book_entry_to_android_json(&data_dir, &library, e))
         .collect();
 
     let output =
@@ -359,7 +395,7 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_renameBook(
             .id
             .clone();
         let renamed = library.rename_book(&data_dir, &id, &title)?;
-        Ok(book_entry_to_android_json(&data_dir, &renamed))
+        Ok(book_entry_to_android_json(&data_dir, &library, &renamed))
     })();
     let json = match result {
         Ok(entry) => serde_json::json!({"ok":true, "entry":entry}),
@@ -502,7 +538,7 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_addOrUpdateBook(
         }
         entry
     };
-    let json_str = book_entry_to_android_json(&data_dir, &entry).to_string();
+    let json_str = book_entry_to_android_json(&data_dir, &library, &entry).to_string();
     jni_string_or_null!(env, json_str)
 }
 
@@ -1873,6 +1909,33 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_bookCategories(
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
+/// Authors, tags, smart shelves and reading status. Mirrors `bookCategories`:
+/// request is a JSON object with an `action`; reply is `{ok, result|error}`.
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_bookTaxonomy(
+    mut env: JNIEnv,
+    _class: JClass,
+    root: JString,
+    request: JString,
+) -> jstring {
+    let result = (|| {
+        let root: String = env.get_string(&root).map_err(|_| "Invalid storage")?.into();
+        let input: String = env
+            .get_string(&request)
+            .map_err(|_| "Invalid taxonomy request")?
+            .into();
+        let value = serde_json::from_str(&input).map_err(|_| "Invalid taxonomy request")?;
+        reader_core::library::taxonomy::command(&root, &value)
+    })();
+    let value = match result {
+        Ok(v) => serde_json::json!({"ok":true,"result":v}),
+        Err(e) => serde_json::json!({"ok":false,"error":e}),
+    };
+    env.new_string(value.to_string())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_githubSyncStatus(
     mut env: JNIEnv,
