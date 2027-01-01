@@ -56,7 +56,7 @@ jobs:
             - name: Download Android release artifacts
               uses: actions/download-artifact@v4
               with:
-                  pattern: release-android-apk
+                  name: release-android-apk
                   path: release-assets/release-android-apk
 
             - name: Verify checksums and release signature metadata
