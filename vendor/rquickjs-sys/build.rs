@@ -1,3 +1,4 @@
+// Modified from rquickjs-sys 0.11.0 (MIT): https://github.com/DelSkayn/rquickjs -- LeanShelf enhancements (libclang resource header discovery)
 #![allow(clippy::uninlined_format_args)]
 use std::{
     env, fs,

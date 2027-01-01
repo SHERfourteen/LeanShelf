@@ -91,3 +91,7 @@ ios/build/
 /docs/PRECOMMIT_REVIEW*.md
 /docs/*_REVIEW.md
 /android/*.log
+
+# Environment secrets
+.env
+.env.*

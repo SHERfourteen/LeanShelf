@@ -45,7 +45,7 @@ cargo test -p reader_core --lib
 ## 致谢与知识产权
 
 - 本项目是 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader)（版权所有 © zhongbai233 及贡献者，Apache License 2.0）的衍生作品。上游的 `LICENSE`、`NOTICE` 与上游提交历史均完整保留；所有修改文件均带有修改声明。
-- 新增依赖：`pinyin`（MIT）、`unicode-normalization`（MIT/Apache-2.0），在 `NOTICE` 中署名。
+- 新增依赖：`pinyin`（MIT）、`unicode-normalization`（(MIT OR Apache-2.0) AND Unicode-3.0），完整许可证文本与版权署名见 `NOTICE`。
 - 没有使用 GPL/AGPL 项目（Calibre、Kavita、Calibre-Web、KOReader 等）的代码，仅参考其设计思路。
 - 本项目与上游作者无隶属或背书关系；上游商标与名称仅用于标明来源。
 
