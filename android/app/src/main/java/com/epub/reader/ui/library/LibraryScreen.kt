@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
 import android.graphics.BitmapFactory
@@ -6,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhongbai233.epub.reader.i18n.I18n
 import com.zhongbai233.epub.reader.model.BookEntry
+import com.zhongbai233.epub.reader.model.LibraryTaxonomy
 import com.zhongbai233.epub.reader.ui.theme.ReaderGeometry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,6 +57,15 @@ import kotlinx.coroutines.withContext
 fun LibraryScreen(
     books: List<BookEntry>,
     classification: com.zhongbai233.epub.reader.model.BookClassification = com.zhongbai233.epub.reader.model.BookClassification(),
+    taxonomy: LibraryTaxonomy = LibraryTaxonomy(),
+    evaluateShelf: suspend (String) -> Set<String> = { emptySet() },
+    onTaxonomyAction: (org.json.JSONObject, () -> Unit) -> Unit = { _, _ -> },
+    onAddAuthor: (String, String) -> Unit = { _, _ -> },
+    onAddTag: (String, String) -> Unit = { _, _ -> },
+    onAddAuthorToBooks: (List<String>, String) -> Unit = { _, _ -> },
+    onAddTagToBooks: (List<String>, String) -> Unit = { _, _ -> },
+    taxonomyBusy: Boolean = false,
+    taxonomyError: String? = null,
     categoriesBusy: Boolean = false,
     categoriesError: String? = null,
     onCategoryAction: (org.json.JSONObject, () -> Unit) -> Unit = { _, _ -> },
@@ -90,6 +103,16 @@ fun LibraryScreen(
 ) {
     val langVersion = I18n.version
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var authorFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var tagFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var shelfFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var shelfMatches by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(shelfFilter, taxonomy.shelves) {
+        shelfMatches = if (shelfFilter == null) null else runCatching { evaluateShelf(shelfFilter!!) }.getOrDefault(emptySet())
+    }
+    val anyFilterActive = categoryFilter != null || authorFilter != null || tagFilter != null || statusFilter != null || shelfFilter != null
+    val clearFilters: () -> Unit = { categoryFilter = null; authorFilter = null; tagFilter = null; statusFilter = null; shelfFilter = null }
     var categoryTargets by remember { mutableStateOf<List<String>?>(null) }
     var categoryLayoutActive by remember { mutableStateOf(false) }
     LaunchedEffect(classification.categories) { if (categoryFilter?.let { it.isNotEmpty() && classification.categories.none { c -> c.id == it } } == true) categoryFilter = null }
@@ -101,6 +124,11 @@ fun LibraryScreen(
     var shareTargets by remember { mutableStateOf<List<String>>(emptyList()) }
     var renaming by remember { mutableStateOf<BookEntry?>(null) }
     var renameTitle by remember { mutableStateOf("") }
+    var detailBookId by rememberSaveable { mutableStateOf<String?>(null) }
+    var batchStatus by remember { mutableStateOf(false) }
+    var batchTag by remember { mutableStateOf(false) }
+    var batchAuthor by remember { mutableStateOf(false) }
+    var batchName by remember { mutableStateOf("") }
     LaunchedEffect(books.map { it.uri }) { selected = selected.filter { uri -> books.any { it.uri == uri } } }
     BackHandler(enabled = categoryTargets != null) { categoryTargets = null }
     BackHandler(enabled = managing) { managing = false; selected = emptyList() }
@@ -110,20 +138,46 @@ fun LibraryScreen(
     var showMore by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showSortDisplay by rememberSaveable { mutableStateOf(false) }
+    var showTagManager by rememberSaveable { mutableStateOf(false) }
+    var showShelfManager by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(taxonomy.shelves) {
+        if (shelfFilter?.let { id -> taxonomy.shelves.none { it.id == id } } == true) shelfFilter = null
+    }
+    LaunchedEffect(taxonomy.tags) {
+        if (tagFilter?.let { id -> taxonomy.tags.none { it.id == id } } == true) tagFilter = null
+    }
     val preferences = LocalContext.current.getSharedPreferences("library-display", android.content.Context.MODE_PRIVATE)
-    var sortTitle by rememberSaveable { mutableStateOf(preferences.getBoolean("sort-title", false)) }
+    var sortKey by rememberSaveable { mutableStateOf(preferences.getString("sort-key", null) ?: if (preferences.getBoolean("sort-title", false)) "title" else "recent") }
     var listMode by rememberSaveable { mutableStateOf(preferences.getBoolean("list", false)) }
-    val chooseSort: (Boolean) -> Unit = { value -> sortTitle = value; shelfOrder.reset(); preferences.edit().putBoolean("sort-title", value).apply() }
+    val chooseSort: (String) -> Unit = { value -> sortKey = value; shelfOrder.reset(); preferences.edit().putString("sort-key", value).putBoolean("sort-title", value == "title").apply() }
     val chooseDisplay: (Boolean) -> Unit = { value -> listMode = value; preferences.edit().putBoolean("list", value).apply() }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val shelfBooks = books.toList()
-    val ranked = remember(shelfBooks, sortTitle) { if(sortTitle) shelfBooks.sortedBy {it.title.lowercase()} else shelfBooks.sortedWith(compareBy({ -it.lastOpened }, { it.title })) }
-    val ranks = remember(ranked, sortTitle, shelfRevision) {
-        shelfOrder.resolve(ranked.map {it.uri},sortTitle,shelfRevision).withIndex().associate {it.value to it.index}
+    val ranked = remember(shelfBooks, sortKey) {
+        when (sortKey) {
+            "title" -> shelfBooks.sortedBy { it.title.lowercase() }
+            "author" -> shelfBooks.sortedWith(compareBy({ it.authors.firstOrNull()?.sortKey?.lowercase() ?: "\uFFFF" }, { it.title.lowercase() }))
+            "publisher" -> shelfBooks.sortedWith(compareBy({ it.publisher?.lowercase() ?: "\uFFFF" }, { it.title.lowercase() }))
+            "year" -> shelfBooks.sortedWith(compareBy({ -(it.pubYear ?: Int.MIN_VALUE) }, { it.title.lowercase() }))
+            "status" -> shelfBooks.sortedWith(compareBy({ statusRank(it.status) }, { it.title.lowercase() }))
+            else -> shelfBooks.sortedWith(compareBy({ -it.lastOpened }, { it.title }))
+        }
+    }
+    val ranks = remember(ranked, sortKey, shelfRevision) {
+        shelfOrder.resolve(ranked.map { it.uri }, sortKey, shelfRevision).withIndex().associate { it.value to it.index }
     }
     val searchTerm = query.trim()
-    val filtered = remember(ranked, ranks, searchTerm, categoryFilter, classification) { ranked.sortedBy {ranks[it.uri] ?: Int.MAX_VALUE}.filter {it.title.contains(searchTerm,ignoreCase=true) && classification.matches(it.id, categoryFilter)} }
+    val filtered = remember(ranked, ranks, searchTerm, categoryFilter, classification, authorFilter, tagFilter, statusFilter, shelfFilter, shelfMatches, taxonomy) {
+        ranked.sortedBy { ranks[it.uri] ?: Int.MAX_VALUE }.filter { entry ->
+            matchesSearch(entry, searchTerm) &&
+                classification.matches(entry.id, categoryFilter) &&
+                (authorFilter == null || entry.authors.any { it.id == authorFilter }) &&
+                (tagFilter == null || entry.tags.any { it.id == tagFilter }) &&
+                (statusFilter == null || entry.status == statusFilter) &&
+                (shelfFilter == null || shelfMatches?.let { entry.id in it } != false)
+        }
+    }
     val recent = remember(shelfBooks) { shelfBooks.sortedWith(compareBy({ -it.lastOpened }, { it.title })).firstOrNull()?.takeIf { it.lastOpened > 0 } }
     val libraryHeader: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,6 +230,8 @@ fun LibraryScreen(
                     }
                     DropdownMenu(showMore, { showMore = false }) {
                         DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
+                        DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
+                        DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
                         DropdownMenuItem(text = { Text(I18n.t("archive.title") + " (${archivedBooks.size})") }, onClick = { showMore = false; showArchive = true })
                         DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
                         DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
@@ -231,7 +287,18 @@ fun LibraryScreen(
                     BookCategoriesSection(classification, categoryFilter, { value -> categoryFilter = value; selected = emptyList(); categoryTargets = null }, categoryTargets, categoriesBusy, categoriesError, onCategoryAction,
                         reduceMotion = reduceShelfMotion, onPanelActivity = { categoryLayoutActive = it }) { categoryTargets = null }
                 }
-                if (!managing && query.isEmpty() && categoryFilter == null && recent != null)
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LibraryFilterBar(
+                        taxonomy = taxonomy, books = books,
+                        authorFilter = authorFilter, tagFilter = tagFilter, statusFilter = statusFilter, shelfFilter = shelfFilter,
+                        onAuthor = { authorFilter = if (authorFilter == it) null else it },
+                        onTag = { tagFilter = if (tagFilter == it) null else it },
+                        onStatus = { statusFilter = if (statusFilter == it) null else it },
+                        onShelf = { shelfFilter = if (shelfFilter == it) null else it },
+                        onClear = clearFilters,
+                    )
+                }
+                if (!managing && query.isEmpty() && !anyFilterActive && recent != null)
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Card(
                             colors =
@@ -291,10 +358,10 @@ fun LibraryScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                I18n.t(if (categoryFilter != null && query.isBlank()) "category.empty" else if (books.isEmpty() && query.isBlank()) "library.empty" else "ui.no_results"),
+                                I18n.t(if (anyFilterActive && query.isBlank()) "category.empty" else if (books.isEmpty() && query.isBlank()) "library.empty" else "ui.no_results"),
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            if (books.isEmpty() && query.isBlank() && categoryFilter == null) {
+                            if (books.isEmpty() && query.isBlank() && !anyFilterActive) {
                                 Text(I18n.t("ui.empty_hint"))
                                 Button(
                                     onClick = onOpenFilePicker,
@@ -304,13 +371,13 @@ fun LibraryScreen(
                                     Text(I18n.t("ui.import"))
                                 }
                             } else {
-                                if (categoryFilter != null && query.isBlank()) Text(I18n.t("category.empty_hint"))
+                                if (anyFilterActive && query.isBlank()) Text(I18n.t("category.empty_hint"))
                                 TextButton(
-                                    onClick = { onQueryChange(""); categoryFilter = null },
+                                    onClick = { onQueryChange(""); clearFilters() },
                                     shape = ReaderGeometry.Shape,
                                     contentPadding = ReaderGeometry.ButtonPadding,
                                 ) {
-                                    Text(I18n.t(if (categoryFilter != null) "category.clear" else "ui.clear_search"))
+                                    Text(I18n.t(if (anyFilterActive) "category.clear" else "ui.clear_search"))
                                 }
                             }
                         }
@@ -326,6 +393,11 @@ fun LibraryScreen(
                             TextButton(onClick = { categoryLayoutActive = true; categoryTargets = books.filter { it.uri in selected }.map { it.id } }, enabled = selected.isNotEmpty()) { Text(I18n.t("category.assign")) }
                             TextButton(onClick = { shareTargets = selected.toList() }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.share")) }
                             TextButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty(), ) { Text(I18n.t("archive.action")) }
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            TextButton(onClick = { batchStatus = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_status")) }
+                            TextButton(onClick = { batchName = ""; batchTag = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_tag")) }
+                            TextButton(onClick = { batchName = ""; batchAuthor = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_author")) }
                         }
                     }
                 }
@@ -344,6 +416,7 @@ fun LibraryScreen(
                         onShare = { shareTargets = listOf(entry.uri) },
                         onClassify = { categoryLayoutActive = true; categoryTargets = listOf(entry.id) },
                         onRename = { renaming = entry; renameTitle = entry.title },
+                        onDetails = { detailBookId = entry.id },
                         onBounds = { onCoverBounds(entry.uri, it) },
                         modifier = Modifier.zIndex(if(entry.uri == promotedUri) 1f else 0f).then(
                             if (reduceShelfMotion || categoryLayoutActive) Modifier
@@ -374,9 +447,73 @@ fun LibraryScreen(
         }, dismissButton = { TextButton(onClick = { renaming = null }) { Text(I18n.t("settings.cancel")) } })
     }
     if (showSortDisplay) LibrarySortDisplaySheet(
-        sortTitle = sortTitle, listMode = listMode,
+        sortKey = sortKey, listMode = listMode,
         onSort = chooseSort, onDisplay = chooseDisplay,
         onDismiss = { showSortDisplay = false },
+    )
+    if (showTagManager) TagManagerSheet(
+        taxonomy = taxonomy, books = books, busy = taxonomyBusy, error = taxonomyError,
+        onAction = onTaxonomyAction, onDismiss = { showTagManager = false },
+    )
+    if (showShelfManager) ShelfManagerSheet(
+        taxonomy = taxonomy, busy = taxonomyBusy, error = taxonomyError,
+        onAction = onTaxonomyAction, onDismiss = { showShelfManager = false },
+    )
+    val detailBook = detailBookId?.let { id -> books.firstOrNull { it.id == id } }
+    if (detailBook != null) BookDetailSheet(
+        detailBook, taxonomy, taxonomyBusy, taxonomyError,
+        onTaxonomyAction, onAddAuthor, onAddTag,
+    ) { detailBookId = null }
+
+    val selectedIds = books.filter { it.uri in selected }.map { it.id }
+    if (batchStatus) AlertDialog(
+        onDismissRequest = { batchStatus = false },
+        title = { Text(I18n.t("manage.batch_status")) },
+        text = {
+            Column {
+                listOf(
+                    "unread" to I18n.t("taxonomy.status_unread"),
+                    "reading" to I18n.t("taxonomy.status_reading"),
+                    "finished" to I18n.t("taxonomy.status_finished"),
+                ).forEach { (status, label) ->
+                    TextButton(onClick = {
+                        batchStatus = false
+                        onTaxonomyAction(
+                            org.json.JSONObject().put("action", "book-status")
+                                .put("books", org.json.JSONArray(selectedIds)).put("status", status)
+                        ) {}
+                    }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { batchStatus = false }) { Text(I18n.t("settings.cancel")) } },
+    )
+    if (batchTag) AlertDialog(
+        onDismissRequest = { batchTag = false },
+        title = { Text(I18n.t("manage.batch_tag")) },
+        text = {
+            OutlinedTextField(value = batchName, onValueChange = { batchName = it }, singleLine = true, label = { Text(I18n.t("taxonomy.add_tag")) })
+        },
+        confirmButton = {
+            TextButton(enabled = batchName.isNotBlank(), onClick = {
+                val name = batchName.trim(); batchTag = false; onAddTagToBooks(selectedIds, name)
+            }) { Text(I18n.t("taxonomy.add")) }
+        },
+        dismissButton = { TextButton(onClick = { batchTag = false }) { Text(I18n.t("settings.cancel")) } },
+    )
+    if (batchAuthor) AlertDialog(
+        onDismissRequest = { batchAuthor = false },
+        title = { Text(I18n.t("manage.batch_author")) },
+        text = {
+            OutlinedTextField(value = batchName, onValueChange = { batchName = it }, singleLine = true, label = { Text(I18n.t("taxonomy.add_author")) })
+        },
+        confirmButton = {
+            TextButton(enabled = batchName.isNotBlank(), onClick = {
+                val name = batchName.trim(); batchAuthor = false; onAddAuthorToBooks(selectedIds, name)
+            }) { Text(I18n.t("taxonomy.add")) }
+        },
+        dismissButton = { TextButton(onClick = { batchAuthor = false }) { Text(I18n.t("settings.cancel")) } },
     )
 }
 
@@ -393,6 +530,7 @@ private fun BookCard(
     onShare: () -> Unit = {},
     onRename: () -> Unit = {},
     onClassify: () -> Unit = {},
+    onDetails: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bitmap by
@@ -402,6 +540,8 @@ private fun BookCard(
                     coverBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                 }
         }
+    val authorLine = remember(entry.authors) { entry.authors.joinToString(", ") { it.name } }
+    val tagLine = remember(entry.tags) { entry.tags.joinToString(" · ") { it.name } }
     if (listMode) {
         Column(modifier) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
@@ -411,13 +551,14 @@ private fun BookCard(
                     bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         ?: Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BookCardTaxonomy(authorLine, tagLine)
                     Text(entry.lastChapterTitle ?: I18n.tf1("ui.chapter", "${entry.lastChapter+1}"), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (managing) Checkbox(checked = selected, onCheckedChange = { onClick() })
-                else BookActionsMenu(onShare, onRename, onDelete, onClassify)
+                else BookActionsMenu(onShare, onRename, onDelete, onClassify, onDetails)
             }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         }
@@ -464,8 +605,9 @@ private fun BookCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).clickable(onClick = onClick),
             )
-            BookActionsMenu(onShare, onRename, onDelete, onClassify)
+            BookActionsMenu(onShare, onRename, onDelete, onClassify, onDetails)
         }
+        BookCardTaxonomy(authorLine, tagLine)
         Text(
             entry.lastChapterTitle ?: I18n.tf1("ui.chapter", "${entry.lastChapter+1}"),
             style = MaterialTheme.typography.bodySmall,
@@ -477,16 +619,114 @@ private fun BookCard(
 }
 
 @Composable
-private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onClassify: () -> Unit) {
+private fun BookCardTaxonomy(authorLine: String, tagLine: String) {
+    if (authorLine.isEmpty() && tagLine.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (authorLine.isNotEmpty()) {
+            Text(authorLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (tagLine.isNotEmpty()) {
+            Text(tagLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onClassify: () -> Unit, onDetails: () -> Unit = {}) {
     var more by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"), Modifier.size(20.dp)) }
         DropdownMenu(more, { more = false }) {
+            DropdownMenuItem(text = { Text(I18n.t("book.details")) }, onClick = { more = false; onDetails() })
             DropdownMenuItem(text = { Text(I18n.t("book.share")) }, onClick = { more = false; onShare() })
             DropdownMenuItem(text = { Text(I18n.t("book.rename")) }, onClick = { more = false; onRename() })
             DropdownMenuItem(text = { Text(I18n.t("category.assign")) }, onClick = { more = false; onClassify() })
             HorizontalDivider()
             DropdownMenuItem(text = { Text(I18n.t("archive.action")) }, onClick = { more = false; onDelete() })
+        }
+    }
+}
+
+private fun statusRank(status: String): Int = when (status) {
+    "reading" -> 0
+    "unread" -> 1
+    "finished" -> 2
+    else -> 3
+}
+
+private fun matchesSearch(entry: BookEntry, term: String): Boolean {
+    if (term.isEmpty()) return true
+    return entry.title.contains(term, ignoreCase = true) ||
+        entry.authors.any { it.name.contains(term, ignoreCase = true) } ||
+        entry.tags.any { it.name.contains(term, ignoreCase = true) } ||
+        entry.publisher?.contains(term, ignoreCase = true) == true ||
+        entry.series?.contains(term, ignoreCase = true) == true
+}
+
+/** Filter chips for reading status, authors, tags and smart shelves. */
+@Composable
+private fun LibraryFilterBar(
+    taxonomy: LibraryTaxonomy,
+    books: List<BookEntry>,
+    authorFilter: String?,
+    tagFilter: String?,
+    statusFilter: String?,
+    shelfFilter: String?,
+    onAuthor: (String) -> Unit,
+    onTag: (String) -> Unit,
+    onStatus: (String) -> Unit,
+    onShelf: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    val usedAuthors = remember(taxonomy, books.toList()) { taxonomy.authors.filter { a -> books.any { b -> b.authors.any { it.id == a.id } } } }
+    val usedTags = remember(taxonomy, books.toList()) { taxonomy.tags.filter { t -> books.any { b -> b.tags.any { it.id == t.id } } } }
+    val shelves = taxonomy.shelves
+    val active = authorFilter != null || tagFilter != null || statusFilter != null || shelfFilter != null
+    if (usedAuthors.isEmpty() && usedTags.isEmpty() && shelves.isEmpty() && !active) return
+    val statusOptions = listOf(
+        "unread" to I18n.t("taxonomy.status_unread"),
+        "reading" to I18n.t("taxonomy.status_reading"),
+        "finished" to I18n.t("taxonomy.status_finished"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            statusOptions.forEach { (status, label) ->
+                FilterChip(
+                    selected = statusFilter == status,
+                    onClick = { onStatus(status) },
+                    label = { Text(label) },
+                )
+            }
+            if (active) {
+                TextButton(onClick = onClear) { Text(I18n.t("taxonomy.clear")) }
+            }
+        }
+        if (usedAuthors.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                usedAuthors.forEach { author ->
+                    FilterChip(selected = authorFilter == author.id, onClick = { onAuthor(author.id) }, label = { Text(author.name) })
+                }
+            }
+        }
+        if (usedTags.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                usedTags.forEach { tag ->
+                    FilterChip(selected = tagFilter == tag.id, onClick = { onTag(tag.id) }, label = { Text(tag.name) })
+                }
+            }
+        }
+        if (shelves.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                shelves.forEach { shelf ->
+                    FilterChip(selected = shelfFilter == shelf.id, onClick = { onShelf(shelf.id) }, label = { Text(shelf.name) })
+                }
+            }
         }
     }
 }

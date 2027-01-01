@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
 import androidx.activity.compose.BackHandler
@@ -110,8 +111,8 @@ private fun LibrarySettingsRow(key: String, icon: ImageVector, onClick: () -> Un
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibrarySortDisplaySheet(
-    sortTitle: Boolean, listMode: Boolean,
-    onSort: (Boolean) -> Unit, onDisplay: (Boolean) -> Unit, onDismiss: () -> Unit,
+    sortKey: String, listMode: Boolean,
+    onSort: (String) -> Unit, onDisplay: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -126,8 +127,12 @@ internal fun LibrarySortDisplaySheet(
                     Text(I18n.t("common.sort"), style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                     Column(Modifier.selectableGroup()) {
-                        LibraryChoiceRow(I18n.t("library.sort_recently_read"), !sortTitle) { onSort(false) }
-                        LibraryChoiceRow(I18n.t("txt.book_title"), sortTitle) { onSort(true) }
+                        LibraryChoiceRow(I18n.t("library.sort_recently_read"), sortKey == "recent") { onSort("recent") }
+                        LibraryChoiceRow(I18n.t("txt.book_title"), sortKey == "title") { onSort("title") }
+                        LibraryChoiceRow(I18n.t("library.sort_author"), sortKey == "author") { onSort("author") }
+                        LibraryChoiceRow(I18n.t("library.sort_publisher"), sortKey == "publisher") { onSort("publisher") }
+                        LibraryChoiceRow(I18n.t("library.sort_year"), sortKey == "year") { onSort("year") }
+                        LibraryChoiceRow(I18n.t("library.sort_status"), sortKey == "status") { onSort("status") }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     Text(I18n.t("library.display"), style = MaterialTheme.typography.labelLarge,

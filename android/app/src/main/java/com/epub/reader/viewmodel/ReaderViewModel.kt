@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.viewmodel
 
 import android.app.Application
@@ -68,6 +69,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     // ---- 书库状态 ----
     val books = mutableStateListOf<BookEntry>()
     var classification by mutableStateOf(com.zhongbai233.epub.reader.model.BookClassification()); private set
+    var taxonomy by mutableStateOf(com.zhongbai233.epub.reader.model.LibraryTaxonomy()); private set
+    var taxonomyBusy by mutableStateOf(false); private set
+    var taxonomyError by mutableStateOf<String?>(null); private set
     var categoriesBusy by mutableStateOf(false); private set
     var categoriesError by mutableStateOf<String?>(null); private set
     var archivedBooks by mutableStateOf<List<JSONObject>>(emptyList())
@@ -284,6 +288,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val snapshot = library.shelf
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             classification = snapshot.classification
+            taxonomy = snapshot.taxonomy
             archivedBooks = snapshot.archive
             snapshot.archiveError?.let { errorMessage = it }
             if (books != snapshot.books) {
@@ -325,6 +330,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         return null
     }
 
+    /** Evaluate a smart shelf rule (call off the main thread, e.g. on Library.disk). */
+    fun evaluateShelf(id: String): Set<String> = library.evaluateShelf(id)
+
     fun requestCover(uri: String) { shelfCovers.request(uri) }
 
     fun reportExportFailure(detail: String = "") { errorMessage = I18n.tf1("book.export_failed", detail) }
@@ -354,6 +362,58 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 categoriesError = if (message.startsWith("category.error_")) I18n.t(message) else message
             } finally { categoriesBusy = false }
         }
+    }
+
+    private fun taxonomyRun(done: () -> Unit = {}, block: () -> Unit) {
+        if (taxonomyBusy) return
+        taxonomyBusy = true; taxonomyError = null
+        viewModelScope.launch {
+            try {
+                withContext(Library.disk) {
+                    block()
+                    library.reload()
+                }
+                loadLibrary(); done()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                val msg = failure.message.orEmpty()
+                taxonomyError = if (msg.startsWith("taxonomy.error_")) I18n.t(msg) else msg.ifEmpty { I18n.t("common.error_unknown") }
+            } finally { taxonomyBusy = false }
+        }
+    }
+
+    private fun taxonomyCall(request: JSONObject) {
+        val response = JSONObject(RustBridge.bookTaxonomy(dataDir, request.toString()) ?: error("Missing taxonomy result"))
+        check(response.getBoolean("ok")) { response.optString("error") }
+    }
+
+    fun taxonomyAction(request: JSONObject, done: () -> Unit = {}) = taxonomyRun(done) { taxonomyCall(request) }
+
+    fun addAuthorToBook(bookId: String, name: String) = addAuthorToBooks(listOf(bookId), name)
+
+    /** Create (or reuse) the author, then assign it to every selected book. */
+    fun addAuthorToBooks(bookIds: List<String>, name: String) = taxonomyRun {
+        val created = JSONObject(RustBridge.bookTaxonomy(dataDir, JSONObject().put("action", "author-create").put("name", name).toString()) ?: error("Missing taxonomy result"))
+        check(created.getBoolean("ok")) { created.optString("error") }
+        val authorId = created.getJSONObject("result").getString("id")
+        val books = org.json.JSONArray(); bookIds.forEach { books.put(it) }
+        taxonomyCall(JSONObject().put("action", "author-assign").put("id", authorId).put("books", books))
+    }
+
+    fun addTagToBook(bookId: String, name: String) = addTagToBooks(listOf(bookId), name)
+
+    /** Create (or reuse by name) the tag, then assign it to every selected book. */
+    fun addTagToBooks(bookIds: List<String>, name: String) = taxonomyRun {
+        val create = JSONObject(RustBridge.bookTaxonomy(dataDir, JSONObject().put("action", "tag-create").put("name", name).toString()) ?: error("Missing taxonomy result"))
+        val tagId: String = if (create.getBoolean("ok")) create.getJSONObject("result").getString("id") else {
+            val list = JSONObject(RustBridge.bookTaxonomy(dataDir, JSONObject().put("action", "list").toString()) ?: error("Missing taxonomy result"))
+            check(list.getBoolean("ok")) { list.optString("error") }
+            val tags = list.getJSONObject("result").getJSONArray("tags")
+            (0 until tags.length()).map { tags.getJSONObject(it) }.firstOrNull { it.optString("name").equals(name, ignoreCase = true) }?.optString("id")
+                ?: error(create.optString("error"))
+        }
+        val books = org.json.JSONArray(); bookIds.forEach { books.put(it) }
+        taxonomyCall(JSONObject().put("action", "tag-assign").put("id", tagId).put("books", books))
     }
 
     fun archiveAction(hash: String, action: String) {

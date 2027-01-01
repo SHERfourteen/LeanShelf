@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
 import android.net.Uri
@@ -58,6 +59,15 @@ internal fun LibraryHost(
             } else {
                 LibraryScreen(
                     classification = vm.classification, categoriesBusy = vm.categoriesBusy, categoriesError = vm.categoriesError, onCategoryAction = vm::categoriesAction,
+                    taxonomy = vm.taxonomy,
+                    evaluateShelf = { id -> kotlinx.coroutines.withContext(com.zhongbai233.epub.reader.model.Library.disk) { vm.evaluateShelf(id) } },
+                    onTaxonomyAction = vm::taxonomyAction,
+                    onAddAuthor = { bookId, name -> vm.addAuthorToBook(bookId, name) },
+                    onAddTag = { bookId, name -> vm.addTagToBook(bookId, name) },
+                    onAddAuthorToBooks = { ids, name -> vm.addAuthorToBooks(ids, name) },
+                    onAddTagToBooks = { ids, name -> vm.addTagToBooks(ids, name) },
+                    taxonomyBusy = vm.taxonomyBusy,
+                    taxonomyError = vm.taxonomyError,
                     active = book == null && !motion.active && !nav.settingsVisible,
                     query = nav.query, searchActive = nav.searching,
                     onQueryChange = { nav.query = it }, onSearchActiveChange = { nav.searching = it },
