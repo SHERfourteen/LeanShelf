@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.zhongbai233.epub.reader.i18n.I18n
 import com.zhongbai233.epub.reader.ui.theme.AccentBlue
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 fun TocDrawerContent(
     toc: List<Pair<String, Int>>,
     currentChapter: Int,
+    chapterProgress: List<Float> = emptyList(),
     language: String,
     onSelectChapter: (Int) -> Unit,
     onClose: () -> Unit
@@ -127,6 +130,17 @@ fun TocDrawerContent(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
+                        )
+                        val frac = chapterProgress.getOrElse(chapterIdx) {
+                            if (chapterIdx < currentChapter) 1f else 0f
+                        }.coerceIn(0f, 1f)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "${(frac * 100).roundToInt()}%",
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected || frac >= 0.999f) AccentBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }

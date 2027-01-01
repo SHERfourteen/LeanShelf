@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
 import androidx.compose.animation.*
@@ -8,6 +9,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +23,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.zhongbai233.epub.reader.csc.CscBlockCorrection
@@ -278,9 +281,27 @@ internal fun ReaderScreen(
                 }
             }
 
+            val progressBlockLengths = remember(book) {
+                book.chapters.map { ch -> ch.blocks.map { readerSourceText(it).length } }
+            }
+            val chapterLengths = remember(progressBlockLengths) { progressBlockLengths.map { it.sum() } }
+            val locNow = progress.location
+            val curBlockLengths = progressBlockLengths.getOrElse(currentChapter) { emptyList() }
+            val overallProgress = overallProgressFraction(
+                chapterLengths, currentChapter,
+                chapterOffsetInBlocks(curBlockLengths, locNow.block, locNow.charOffset),
+            )
+
             if (showImmersiveStatus) {
                 ImmersiveStatusBadge(immersiveStatusText(), batteryPercent, appearance.ink,
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp))
+                Text(
+                    text = "${(overallProgress * 100).roundToInt()}%",
+                    color = appearance.ink.copy(alpha = 0.58f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 8.dp),
+                )
             }
 
             cscPopupCorrection?.let { correction ->
@@ -306,6 +327,7 @@ internal fun ReaderScreen(
             ReaderToolbars(
                 controls, menu, settings, annotations,
                 book, currentChapter, chapter, progress.history.lastOrNull(), navigationPulse, syncingProgress,
+                overallProgress = overallProgress,
             )
             val dismiss = { controls.panel = null }
             when (controls.panel) {

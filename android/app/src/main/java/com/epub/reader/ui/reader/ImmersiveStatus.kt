@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
 import android.content.Context
@@ -46,7 +47,7 @@ internal fun ImmersiveStatusBadge(
         BatteryGlyph(
             percent = batteryPercent,
             color = subtleColor,
-            modifier = Modifier.size(width = 18.dp, height = 9.dp),
+            modifier = Modifier.size(width = 21.dp, height = 10.dp),
         )
     }
 }
@@ -57,36 +58,48 @@ private fun BatteryGlyph(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    // Symmetric Xiaomi-style rounded battery: mirror end caps on both sides,
+    // centered rounded body outline and fill growing symmetrically from center.
     Canvas(modifier = modifier) {
-        val strokeWidth = 1.2.dp.toPx()
-        val capWidth = 2.dp.toPx()
-        val bodyWidth = size.width - capWidth - strokeWidth
+        val strokeWidth = 1.15.dp.toPx()
+        val capWidth = 1.3.dp.toPx()
+        val gap = 0.9.dp.toPx()
+        val bodyLeft = capWidth + gap
+        val bodyRight = size.width - bodyLeft
+        val bodyWidth = bodyRight - bodyLeft
         val bodyHeight = size.height
-        val corner = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        val corner = androidx.compose.ui.geometry.CornerRadius(2.1.dp.toPx(), 2.1.dp.toPx())
+        val capCorner = androidx.compose.ui.geometry.CornerRadius(0.6.dp.toPx(), 0.6.dp.toPx())
+        val capTop = bodyHeight * 0.28f
+        val capHeight = bodyHeight * 0.44f
         drawRoundRect(
             color = color,
-            topLeft = Offset.Zero,
+            topLeft = Offset(0f, capTop),
+            size = Size(capWidth, capHeight),
+            cornerRadius = capCorner,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(size.width - capWidth, capTop),
+            size = Size(capWidth, capHeight),
+            cornerRadius = capCorner,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(bodyLeft, 0f),
             size = Size(bodyWidth, bodyHeight),
             cornerRadius = corner,
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth),
         )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(bodyWidth + 0.8.dp.toPx(), bodyHeight * 0.28f),
-            size = Size(capWidth, bodyHeight * 0.44f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
-        )
-        if (percent == null) {
-            drawLine(color, Offset(bodyWidth * 0.32f, bodyHeight * 0.5f),
-                Offset(bodyWidth * 0.68f, bodyHeight * 0.5f), strokeWidth)
-        }
-        val fillWidth = (bodyWidth - strokeWidth * 2f) * ((percent ?: 0).coerceIn(0, 100) / 100f)
-        if (fillWidth > 0f) {
+        val innerWidth = (bodyWidth - strokeWidth * 2f).coerceAtLeast(0f)
+        val innerHeight = (bodyHeight - strokeWidth * 2f).coerceAtLeast(0f)
+        val fillWidth = innerWidth * ((percent ?: 0).coerceIn(0, 100) / 100f)
+        if (fillWidth > 0.2f && innerHeight > 0f) {
             drawRoundRect(
                 color = color,
-                topLeft = Offset(strokeWidth, strokeWidth),
-                size = Size(fillWidth, bodyHeight - strokeWidth * 2f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                topLeft = Offset(bodyLeft + (bodyWidth - fillWidth) / 2f, strokeWidth),
+                size = Size(fillWidth, innerHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx()),
             )
         }
     }

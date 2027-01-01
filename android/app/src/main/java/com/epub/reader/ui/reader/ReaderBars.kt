@@ -2,6 +2,7 @@
 package com.zhongbai233.epub.reader.ui.reader
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -24,13 +26,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.zhongbai233.epub.reader.i18n.I18n
 import kotlinx.coroutines.launch
 
 /** Horizontal, semi-transparent floating reader panel shown on a single page tap. */
 @Composable
 internal fun ReaderBottomPanel(
-    progressLabel: String,
+    chapterLabel: String,
+    progressFraction: Float,
     readerNight: Boolean,
     onToggleDayNight: () -> Unit,
     onShowAnnotations: () -> Unit,
@@ -52,9 +56,17 @@ internal fun ReaderBottomPanel(
         modifier = modifier.fillMaxWidth().widthIn(max = 560.dp),
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(progressLabel, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp))
+            val frac = progressFraction.coerceIn(0f, 1f)
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(chapterLabel, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${(frac * 100).roundToInt()}%", fontSize = 11.sp, maxLines = 1,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+            }
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ReaderPanelItem(Modifier.weight(1f), if (readerNight) Icons.Default.LightMode else Icons.Default.DarkMode,
                     I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { onToggleDayNight() }

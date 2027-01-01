@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
 import androidx.activity.compose.BackHandler
@@ -37,9 +38,16 @@ internal fun ReaderHost(
         drawerContent = {
             ModalDrawerSheet {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                val chapterBlockLengths = remember(book) {
+                    book.chapters.map { ch -> ch.blocks.map { readerSourceText(it).length } }
+                }
+                val loc = vm.progress.location
+                val curFrac = currentChapterFraction(chapterBlockLengths.getOrElse(vm.currentChapter) { emptyList() }, loc.block, loc.charOffset)
+                val tocProgress = tocChapterFractions(book.chapters.size, vm.currentChapter, curFrac)
                 TocDrawerContent(
                     toc = book.toc,
                     currentChapter = vm.currentChapter,
+                    chapterProgress = tocProgress,
                     language = settings.readerLanguage,
                     onSelectChapter = { idx ->
                         vm.goToChapter(idx)
@@ -55,7 +63,6 @@ internal fun ReaderHost(
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val menu = ReaderMenuActions(
-            back = closeReader,
             toc = { scope.launch { drawerState.open() } },
             search = { vm.showSearch = true },
             statistics = { vm.openStatistics(true) },

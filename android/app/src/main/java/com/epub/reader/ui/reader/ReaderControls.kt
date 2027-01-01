@@ -23,7 +23,6 @@ import com.zhongbai233.epub.reader.viewmodel.ReaderSettings
 import kotlinx.coroutines.delay
 
 internal class ReaderMenuActions(
-    val back: () -> Unit,
     val toc: () -> Unit,
     val search: () -> Unit,
     val statistics: () -> Unit,
@@ -112,10 +111,9 @@ internal fun BoxScope.ReaderToolbars(
     controls: ReaderControls, menu: ReaderMenuActions, settings: ReaderSettings,
     annotations: ReaderAnnotations,
     book: EpubBook, currentChapter: Int, chapter: Chapter?, returnPoint: ReaderReturnPoint?,
-    navigationPulse: Int, syncingProgress: Boolean,
+    navigationPulse: Int, syncingProgress: Boolean, overallProgress: Float,
 ) {
     val showControls = controls.visible
-    val chapterProgress = (currentChapter + 1f) / book.chapters.size.coerceAtLeast(1)
     var returnExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(navigationPulse) {
         returnExpanded = navigationPulse > 0
@@ -135,7 +133,8 @@ internal fun BoxScope.ReaderToolbars(
             .padding(bottom = 24.dp),
     ) {
         ReaderBottomPanel(
-            progressLabel = "${currentChapter + 1} / ${book.chapters.size} · ${(chapterProgress.coerceIn(0f, 1f) * 100).toInt()}%",
+            chapterLabel = "${currentChapter + 1} / ${book.chapters.size}",
+            progressFraction = overallProgress,
             readerNight = settings.readingDark,
             onToggleDayNight = settings::toggleReaderDayNight,
             onShowAnnotations = { annotations.panelVisible = true },
