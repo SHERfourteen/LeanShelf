@@ -191,6 +191,7 @@ internal fun BoxScope.ReaderToolbars(
     // one tap opens the floating menu directly (no need to reveal the bars first).
     ReaderMenuButton(
         menuOpen = controls.menuOpen,
+        buttonVisible = showControls,
         onMenuOpenChange = { controls.menuOpen = it; if (it) controls.visible = true },
         modifier = Modifier.align(Alignment.BottomEnd)
             .padding(bottom = if (showTtsBar) ttsBarHeight + 104.dp else 0.dp)

@@ -102,6 +102,7 @@ internal fun ReaderBottomBar(
 @OptIn(ExperimentalLayoutApi::class)
 internal fun ReaderMenuButton(
     menuOpen: Boolean,
+    buttonVisible: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     readerNight: Boolean,
@@ -122,7 +123,10 @@ internal fun ReaderMenuButton(
     val menuWidth = (screen.screenWidthDp - 32).coerceAtMost(300).coerceAtLeast(120).dp
     val menuHeight = (screen.screenHeightDp - 48).coerceAtLeast(200).dp
     Box(modifier) {
-        ReaderCircleButton(Icons.Default.MoreHoriz, I18n.t("reader.menu"), action = { more=false; onMenuOpenChange(!menuOpen) })
+        // Invisible until the bars are shown; the hit area stays tappable so one tap still opens the menu.
+        Box(Modifier.graphicsLayer { alpha = if (buttonVisible || menuOpen) 1f else 0f }) {
+            ReaderCircleButton(Icons.Default.MoreHoriz, I18n.t("reader.menu"), action = { more=false; onMenuOpenChange(!menuOpen) })
+        }
         ReaderQuickMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) },
             modifier = Modifier.width(menuWidth).heightIn(max = menuHeight)) {
             fun choose(action: () -> Unit) { onMenuOpenChange(false); action() }
