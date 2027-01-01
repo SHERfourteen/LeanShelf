@@ -23,7 +23,7 @@ class ReaderUiStateTest {
             }
             val result = restore(ReaderControls.saver, controls)
             assertEquals(sheet, result.panel)
-            assertEquals(sheet != ReaderPreferencePanel.Speech, result.settingsVisible)
+            assertTrue(result.settingsVisible)
             assertFalse(result.menuOpen)
             assertFalse(result.touching)
             assertEquals(0L, result.interaction)

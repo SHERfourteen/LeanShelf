@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -22,7 +20,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.zhongbai233.epub.reader.model.*
 import com.zhongbai233.epub.reader.viewmodel.ReaderAnnotations
 import com.zhongbai233.epub.reader.viewmodel.ReaderSettings
-import com.zhongbai233.epub.reader.viewmodel.ReaderSpeech
 import kotlinx.coroutines.delay
 
 internal class ReaderMenuActions(
@@ -36,7 +33,7 @@ internal class ReaderMenuActions(
     val returnToPrevious: () -> Unit,
 )
 
-internal enum class ReaderPreferencePanel { Display, Correction, Speech }
+internal enum class ReaderPreferencePanel { Display, Correction }
 
 @Stable
 internal class ReaderControls {
@@ -46,7 +43,7 @@ internal class ReaderControls {
     var touching by mutableStateOf(false)
     var panel by mutableStateOf<ReaderPreferencePanel?>(null)
     var introducing by mutableStateOf(false)
-    val settingsVisible get() = panel != null && panel != ReaderPreferencePanel.Speech
+    val settingsVisible get() = panel != null
 
     fun covered(hostCovered: Boolean, selecting: Boolean, dialog: ReaderDialog?, correcting: Boolean): Boolean =
         hostCovered || selecting || dialog != null || correcting || menuOpen || panel != null || introducing
@@ -114,14 +111,11 @@ internal fun ReaderControls.Effects(
 @OptIn(ExperimentalLayoutApi::class)
 internal fun BoxScope.ReaderToolbars(
     controls: ReaderControls, menu: ReaderMenuActions, settings: ReaderSettings,
-    speech: ReaderSpeech, publication: ReaderPublication, annotations: ReaderAnnotations,
+    publication: ReaderPublication, annotations: ReaderAnnotations,
     book: EpubBook, currentChapter: Int, chapter: Chapter?, returnPoint: ReaderReturnPoint?,
     navigationPulse: Int, syncingProgress: Boolean,
 ) {
     val showControls = controls.visible
-    val showTtsBar = speech.barVisible
-    val density = LocalDensity.current
-    var ttsBarHeight by remember { mutableStateOf(80.dp) }
     val chapterProgress = (currentChapter + 1f) / book.chapters.size.coerceAtLeast(1)
     var returnExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(navigationPulse) {
@@ -131,30 +125,6 @@ internal fun BoxScope.ReaderToolbars(
             returnExpanded = false
         }
     }
-    // TTS 控制栏
-    AnimatedVisibility(
-        visible = showTtsBar,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
-        modifier =
-            Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = if (showControls) 104.dp else 48.dp),
-    ) {
-        TtsControlBar(
-            playing = speech.player.playing.collectAsState().value,
-            paused = speech.player.paused.collectAsState().value,
-            status = speech.player.status.collectAsState().value,
-            currentBlockIndex = speech.player.currentBlock.collectAsState().value,
-            onPlay = { speech.play() },
-            onPause = speech.player::pause,
-            onResume = speech.player::resume,
-            onStop = speech.player::stop,
-            onClose = speech::closeBar,
-            onSettings = { controls.panel = ReaderPreferencePanel.Speech },
-            modifier = Modifier.onSizeChanged { ttsBarHeight = with(density) { it.height.toDp() } },
-        )
-    }
-
     // Bottom horizontal semi-transparent floating panel (shown on a single tap on the page)
     AnimatedVisibility(
         visible = showControls,
@@ -163,7 +133,7 @@ internal fun BoxScope.ReaderToolbars(
         modifier = Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
             .padding(horizontal = 20.dp)
-            .padding(bottom = if (showTtsBar) ttsBarHeight + 16.dp else 24.dp),
+            .padding(bottom = 24.dp),
     ) {
         ReaderBottomPanel(
             progressLabel = "${currentChapter + 1} / ${book.chapters.size} · ${(chapterProgress.coerceIn(0f, 1f) * 100).toInt()}%",
@@ -171,7 +141,6 @@ internal fun BoxScope.ReaderToolbars(
             onToggleDayNight = settings::toggleReaderDayNight,
             onToggleToc = menu.toc,
             onShowAnnotations = { annotations.panelVisible = true },
-            onToggleTts = { speech.play() },
             onFloating = { menu.floating(publication.snapshot()) },
             onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
             onToggleSearch = menu.search,
@@ -184,7 +153,7 @@ internal fun BoxScope.ReaderToolbars(
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),
         enter = fadeIn(tween(180)), exit = fadeOut(tween(140)),
         modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-            .padding(start = 16.dp, bottom = if (showTtsBar) ttsBarHeight + 120.dp else 16.dp)) {
+            .padding(start = 16.dp, bottom = 16.dp)) {
         returnPoint?.let { point ->
             ReaderReturnButton(point, returnExpanded, menu.returnToPrevious)
         }

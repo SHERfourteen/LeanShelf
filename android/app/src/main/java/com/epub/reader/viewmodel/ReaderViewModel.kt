@@ -50,7 +50,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun sampleActivity() {
-        activityTracker.sample(currentBookId, pageVisible, speech.player.audible)
+        activityTracker.sample(currentBookId, pageVisible, false)
     }
 
     private val context get() = getApplication<Application>()
@@ -120,7 +120,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         errorMessage = it
     }
 
-    internal val speech = ReaderSpeech(context, prefs)
     internal val annotations = ReaderAnnotations(context, viewModelScope) { errorMessage = it }
     internal val corrections = ReaderCorrections(context, prefs, viewModelScope) {
         errorMessage = I18n.t("csc.download_failed")
@@ -128,7 +127,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     internal val contribution = CorrectionContribution(viewModelScope, dataDir)
 
     private fun selectChapter() {
-        speech.select(currentBook, currentChapter)
         corrections.select(currentBook, currentChapter)
     }
 
@@ -654,7 +652,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         activityTracker.close()
         github.close()
         super.onCleared()
-        speech.destroy()
         corrections.close()
         nearby.close()
         textImport.close()

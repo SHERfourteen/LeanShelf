@@ -31,7 +31,6 @@ import com.zhongbai233.epub.reader.viewmodel.ReaderAnnotations
 import com.zhongbai233.epub.reader.viewmodel.ReaderCorrections
 import com.zhongbai233.epub.reader.viewmodel.ReaderSettings
 import com.zhongbai233.epub.reader.viewmodel.ReadingProgress
-import com.zhongbai233.epub.reader.viewmodel.ReaderSpeech
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -41,7 +40,6 @@ internal fun ReaderScreen(
     book: EpubBook,
     progress: ReadingProgress,
     settings: ReaderSettings,
-    speech: ReaderSpeech,
     annotations: ReaderAnnotations,
     corrections: ReaderCorrections,
     menu: ReaderMenuActions,
@@ -121,7 +119,7 @@ internal fun ReaderScreen(
         firstContentVisible, !settings.readerIntroductionSeen, settings::markReaderIntroductionShown,
         covered, onPageVisibilityChange,
     )
-    val ttsCurrentBlock by speech.player.currentBlock.collectAsState()
+    val ttsCurrentBlock = -1
     val highlights = annotations.config?.highlights.orEmpty()
     val showImmersiveStatus = settings.showImmersiveStatus
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
@@ -301,7 +299,7 @@ internal fun ReaderScreen(
                 )
             }
             ReaderToolbars(
-                controls, menu, settings, speech, publication, annotations,
+                controls, menu, settings, publication, annotations,
                 book, currentChapter, chapter, progress.history.lastOrNull(), navigationPulse, syncingProgress,
             )
             val dismiss = { controls.panel = null }
@@ -309,11 +307,6 @@ internal fun ReaderScreen(
                 null -> Unit
                 ReaderPreferencePanel.Display -> ReaderSettingsSheet(settings, publication, appearance, dismiss)
                 ReaderPreferencePanel.Correction -> ReaderCorrectionSheet(corrections, menu.contribute, dismiss)
-                ReaderPreferencePanel.Speech -> TtsSettingsSheet(
-                    voiceName = speech.voice, rate = speech.rate, volume = speech.volume,
-                    onVoiceChange = speech::updateVoice, onRateChange = speech::updateRate,
-                    onVolumeChange = speech::updateVolume, onDismiss = dismiss,
-                )
             }
             selection.Overlay(currentChapter, settings, annotations, dialog) { dialog = it }
         }

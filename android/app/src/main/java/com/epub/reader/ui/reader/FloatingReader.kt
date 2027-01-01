@@ -1,6 +1,5 @@
 package com.zhongbai233.epub.reader.ui.reader
 
-import com.zhongbai233.epub.reader.model.readerSourceText
 import android.content.*
 import android.net.Uri
 import android.provider.Settings
@@ -25,7 +24,7 @@ import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
 internal enum class FloatingMode(val key: String) {
-    MANUAL("floating.manual"), AUTO("floating.auto"), CAPTIONS("floating.captions")
+    MANUAL("floating.manual"), AUTO("floating.auto")
 }
 
 @Composable
@@ -61,10 +60,8 @@ internal fun rememberFloatingReader(activity: ComponentActivity, vm: ReaderViewM
                             Text(I18n.t(choice.key))
                         }
                     }
-                    if (reader.mode != FloatingMode.CAPTIONS) {
-                        Text(I18n.t("floating.speed") + "  " + reader.appearance.speed)
-                        Slider(reader.appearance.speed.toFloat(), { reader.appearance.speed(it.roundToInt()) }, valueRange = 120f..900f, steps = 12)
-                    }
+                    Text(I18n.t("floating.speed") + "  " + reader.appearance.speed)
+                    Slider(reader.appearance.speed.toFloat(), { reader.appearance.speed(it.roundToInt()) }, valueRange = 120f..900f, steps = 12)
                     FloatingColorSettings(reader.appearance)
                     if (!Settings.canDrawOverlays(activity)) Text(I18n.t("floating.permit"), style = MaterialTheme.typography.bodySmall)
                 }
@@ -98,7 +95,6 @@ internal class FloatingReader(
     private var currentPage: FloatingPage? = null
     private var text = ""
     private var styledChapters: NativeChapterList? = null
-    private val tts get() = vm.speech.player
     private var pages = emptyList<FloatingPage>()
     private var index = 0
     private var paused = true
@@ -109,7 +105,6 @@ internal class FloatingReader(
     private var reflow: Job? = null
     private var anchor: ReaderLocation? = null
     private var measured: MeasuredChapter? = null
-    private var narrating = false
     private var previewing = false
     private data class MeasuredChapter(val chapter: Int, val width: Int, val fontSize: Float, val pictures: Boolean, val rows: List<FloatingLine>)
     private fun title(chapter: Int): String =
@@ -120,7 +115,7 @@ internal class FloatingReader(
     // the session while a lazy chapter is still being read on a worker thread.
     private fun launchLayout(work: suspend (NativeChapterList, Boolean) -> Unit): Job? {
         val chapters = styledChapters ?: return null
-        val pictures = appearance.showImages && !narrating
+        val pictures = appearance.showImages
         return session?.launch {
             try {
                 work(chapters, pictures)
@@ -151,9 +146,7 @@ internal class FloatingReader(
         val picture = currentPage?.images?.firstOrNull()?.image?.id
         reflow?.cancel()
         reflow = launchLayout { chapters, pictures ->
-            val current = if (narrating && tts.playing.value)
-                ReaderLocation(chapter, tts.currentBlock.value, tts.playbackOffset)
-            else anchor ?: pages[index].start
+            val current = anchor ?: pages[index].start
             val (cache, result) = withContext(Dispatchers.Default) {
                 val data = measure(chapters, pictures, chapter, layout, previous)
                 data to data.rows.screens(layout.height, current)
@@ -176,26 +169,19 @@ internal class FloatingReader(
         styledChapters = NativeChapterList(book.chapters, emptyMap(), presentation)
         session = CoroutineScope(SupervisorJob(activity.lifecycleScope.coroutineContext.job) + Dispatchers.Main)
         paused = mode == FloatingMode.MANUAL
-        narrating = mode == FloatingMode.CAPTIONS
-        panel = FloatingPanel(activity, appearance, narrating, ::speechAction, { tts.playbackGain = it },
-            ::resize, { act(it) }, ::close, { failure() }, { showing ->
+        panel = FloatingPanel(activity, appearance, ::resize,
+            { act(it) }, ::close, { failure() }, { showing ->
                 previewing = showing
                 if (showing) { timer?.cancel(); reflow?.cancel() } else schedule()
-            }) {
-            if (!narrating) schedule()
-        }
-        val following = mode == FloatingMode.CAPTIONS && tts.playingFrom(book.chapters[vm.currentChapter].blocks)
-        if (following) paused = tts.paused.value
-        val point = if (following) ReaderLocation(vm.currentChapter, tts.currentBlock.value, tts.playbackOffset)
-            else ReaderLocation(vm.currentChapter, vm.currentBlock, vm.currentCharOffset)
+            }) { schedule() }
+        val point = ReaderLocation(vm.currentChapter, vm.currentBlock, vm.currentCharOffset)
         anchor = point
         loadChapter(point.chapter, 1, point) {
             try {
                 active = true
                 panel?.show()
                 activity.moveTaskToBack(true)
-                if (mode != FloatingMode.CAPTIONS) tts.stop()
-                display(startSpeech = !following, commit = following)
+                display()
             } catch (_: Exception) { failure() }
         }
     }
@@ -230,11 +216,7 @@ internal class FloatingReader(
             if (result == null) {
                 if (!active) failure("floating.empty")
                 else {
-                    paused = !narrating || !tts.playing.value || tts.paused.value
-                    if (narrating && measured?.pictures == true && !tts.playing.value) {
-                        narrating = false
-                        Toast.makeText(activity, I18n.t("floating.empty"), Toast.LENGTH_SHORT).show()
-                    }
+                    paused = true
                     updateControls()
                     schedule()
                 }
@@ -253,7 +235,7 @@ internal class FloatingReader(
         }
     }
 
-    private fun display(startSpeech: Boolean = false, commit: Boolean = true, afterManualTurn: Boolean = false) {
+    private fun display(commit: Boolean = true, afterManualTurn: Boolean = false) {
         val page = pages.getOrNull(index) ?: return
         if (book == null || book !== vm.currentBook) { close(); return }
         currentPage = page
@@ -263,12 +245,6 @@ internal class FloatingReader(
             vm.commitFloatingPosition(book, page.start)
         }
         vm.activityTracker.touch()
-        if (narrating && startSpeech) {
-            val resume = !commit && vm.currentBlock in page.start.block..page.endBlock
-            if (resume) vm.speech.play(vm.currentBlock, vm.currentCharOffset)
-            else vm.speech.play(page.start.block, page.start.charOffset)
-            if (paused) tts.pause()
-        }
         updateControls()
         schedule(afterManualTurn)
     }
@@ -277,82 +253,12 @@ internal class FloatingReader(
         timer?.cancel()
         if (paused || previewing || load?.isActive == true) return
         val parent = session ?: return
+        val page = currentPage ?: return
         timer = parent.launch {
-            if (narrating) {
-                while (isActive) {
-                    delay(300)
-                    if (!tts.playing.value) {
-                        if (tts.chapterFinished) {
-                            loadChapter(pages[index].start.chapter + 1, 1) { display(startSpeech = true) }
-                        } else {
-                            paused = true
-                            currentPage = null
-                            text = tts.status.value
-                            updateControls()
-                        }
-                        break
-                    }
-                    val next = pages.atPosition(tts.currentBlock.value, tts.playbackOffset)
-                    if (next in pages.indices && next != index) {
-                        reflow?.cancel()
-                        index = next
-                        display()
-                        break
-                    }
-                }
-            } else {
-                val page = currentPage ?: return@launch
-                val wait = page.delayMs(appearance.speed, appearance.imageSeconds, afterManualTurn)
-                if (wait <= 0) { failure(); return@launch }
-                delay(wait)
-                act(1, manual = false)
-            }
-        }
-    }
-
-    private fun speechAction(action: SpeechAction) {
-        val page = pages.getOrNull(index) ?: return
-        if (!active || book == null || vm.currentBook !== book) return
-        reflow?.cancel()
-        when (action) {
-            SpeechAction.STOP -> {
-                if (!narrating) return
-                timer?.cancel()
-                load?.cancel()
-                tts.stop()
-                narrating = false
-                paused = true
-                panel?.let { resize(it.measurement()) }
-            }
-            SpeechAction.TOGGLE -> {
-                if (!narrating || !tts.playing.value) {
-                    narrating = true
-                    paused = false
-                    val point = anchor ?: page.start
-                    loadChapter(point.chapter, 1, point) { display(startSpeech = true, commit = false) }
-                } else act(0)
-            }
-            SpeechAction.NEXT, SpeechAction.PREVIOUS -> {
-                if (!narrating) return
-                val step = if (action == SpeechAction.NEXT) 1 else -1
-                val chapter = page.start.chapter
-                val blocks = book.chapters[chapter].blocks
-                var target = tts.currentBlock.value.takeIf { it >= 0 } ?: page.start.block
-                do { target += step } while (target in blocks.indices && readerSourceText(blocks[target]).isBlank())
-                fun seek(point: ReaderLocation) {
-                    index = pages.atPosition(point.block, 0).coerceAtLeast(0)
-                    anchor = point
-                    vm.commitFloatingPosition(book, point)
-                    display(startSpeech = true, commit = false)
-                }
-                timer?.cancel()
-                load?.cancel()
-                if (target in blocks.indices) seek(ReaderLocation(chapter, target))
-                else loadChapter(chapter + step, step) {
-                    val destination = pages[index]
-                    seek(ReaderLocation(destination.start.chapter, if (step > 0) destination.start.block else destination.endBlock))
-                }
-            }
+            val wait = page.delayMs(appearance.speed, appearance.imageSeconds, afterManualTurn)
+            if (wait <= 0) { failure(); return@launch }
+            delay(wait)
+            act(1, manual = false)
         }
     }
 
@@ -363,18 +269,14 @@ internal class FloatingReader(
         load?.cancel()
         if (direction == 0) {
             paused = !paused
-            if (narrating) {
-                if (!tts.playing.value) { display(startSpeech = true); return }
-                if (paused) tts.pause() else tts.resume()
-            }
             updateControls()
             schedule()
         } else if (index + direction in pages.indices) {
             index += direction
-            display(startSpeech = true, afterManualTurn = manual)
+            display(afterManualTurn = manual)
         } else {
             loadChapter(pages[index].start.chapter + direction, direction) {
-                display(startSpeech = true, afterManualTurn = manual)
+                display(afterManualTurn = manual)
             }
         }
     }
@@ -384,7 +286,7 @@ internal class FloatingReader(
         val fraction = (index + 1f) / pages.size
         panel?.let { window ->
             val header = title(chapter).ifBlank { book?.title.orEmpty() }
-            window.update(chapter, header, "${index + 1} / ${pages.size}", currentPage, text, fraction, paused, narrating)
+            window.update(chapter, header, "${index + 1} / ${pages.size}", currentPage, text, fraction, paused)
         }
     }
 
@@ -394,12 +296,10 @@ internal class FloatingReader(
         timer = null
         load = null
         runCatching { panel?.dismiss() }
-        if (panel != null) tts.playbackGain = 1f
         panel = null
         measured = null
         reflow = null
         anchor = null
-        if (active && narrating && vm.currentBook === book) tts.stop()
         previewing = false
         active = false
         pages = emptyList()

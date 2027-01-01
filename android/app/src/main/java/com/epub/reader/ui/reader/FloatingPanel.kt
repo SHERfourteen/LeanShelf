@@ -46,14 +46,10 @@ private enum class Glyph(val path: String) {
     val shape = PathParser.createPathFromPathData(path)!!
 }
 
-internal enum class SpeechAction { PREVIOUS, TOGGLE, NEXT, STOP }
 
 internal class FloatingPanel(
     private val activity: ComponentActivity,
     private val appearance: FloatingAppearance,
-    captions: Boolean,
-    private val onSpeech: (SpeechAction) -> Unit,
-    private val onVolume: (Float) -> Unit,
     private val onResize: (FloatingLayout) -> Unit,
     private val act: (Int) -> Unit,
     private val close: () -> Unit,
@@ -81,8 +77,7 @@ internal class FloatingPanel(
     private var opacity = prefs.getInt("opacity", 242)
     private var expanded: Pair<Int, Int>? = null
     private var paused = true
-    private var narrating = captions
-    private var drawer = captions
+    private var drawer = false
     private var settings = false
     private val settingHeight = dp(44) * 6
     private val settingRows = mutableListOf<LinearLayout>()
@@ -160,11 +155,7 @@ internal class FloatingPanel(
     }
     private val track = ChapterProgress(activity)
     private val toolbar: LinearLayout
-    private val speechBar: LinearLayout
     private val auto: TextView
-    private val listen: TextView
-    private val gain: SeekBar
-    private val volumeLabel = TextView(activity).apply { text = I18n.t("tts.volume"); textSize = 12f }
     private fun setting(key: String, min: Int, max: Int, value: Int, change: (Int) -> Unit) {
         val holder = settingRow()
         val label = TextView(activity).apply { text = I18n.t(key); textSize = 12f }
@@ -210,20 +201,14 @@ internal class FloatingPanel(
         }
     }
 
-    private fun expand(audio: Boolean) {
+    private fun expand() {
         motion?.cancel()
         val base = params.height - drawerSize
         val maxHeight = screen.heightPixels - dp(64)
-        drawer = audio && !drawer
-        settings = !audio && !settings
-        val target = when {
-            drawer -> drawerHeight
-            settings -> minOf(settingHeight, (maxHeight - base).coerceAtLeast(dp(88)))
-            else -> 0
-        }
+        settings = !settings
+        val target = if (settings) minOf(settingHeight, (maxHeight - base).coerceAtLeast(dp(88))) else 0
         if (target > 0) {
-            speechBar.visibility = if (drawer) View.VISIBLE else View.GONE
-            scroll.visibility = if (settings) View.VISIBLE else View.GONE
+            scroll.visibility = View.VISIBLE
         }
         refreshControls()
         val animator = ValueAnimator.ofInt(drawerSize, target).apply {
@@ -250,7 +235,6 @@ internal class FloatingPanel(
     }
     private val viewImage: Symbol
     private val theme: Symbol
-    private val play: Symbol
     private val collapse: Symbol
     init {
         header.setPadding(dp(4), 0, dp(5), 0)
@@ -262,31 +246,8 @@ internal class FloatingPanel(
         box.addView(area, LinearLayout.LayoutParams(-1, 0, 1f))
         box.addView(track, LinearLayout.LayoutParams(-1, dp(5)).apply { setMargins(dp(18), 0, dp(18), 0) })
         box.addView(tray, -1, drawerSize)
-        speechBar = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        tray.addView(speechBar, -1, drawerHeight)
         tray.addView(scroll, -1, -1)
         scroll.visibility = View.GONE
-        speechBar.setPadding(dp(6), 0, dp(8), 0)
-        speechBar.symbol(Glyph.PREV, "tts.previous_paragraph") { onSpeech(SpeechAction.PREVIOUS) }
-        play = speechBar.symbol(Glyph.PLAY, "tts.start_reading", 48, true) { onSpeech(SpeechAction.TOGGLE) }
-        speechBar.symbol(Glyph.NEXT, "tts.next_paragraph") { onSpeech(SpeechAction.NEXT) }
-        speechBar.symbol(Glyph.STOP, "tts.stop_reading") { onSpeech(SpeechAction.STOP) }
-        gain = SeekBar(activity).apply {
-            contentDescription = I18n.t("tts.volume")
-            max = 100
-            progress = 100
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
-                    if (user) onVolume(value / 100f)
-                }
-                override fun onStartTrackingTouch(bar: SeekBar) {}
-                override fun onStopTrackingTouch(bar: SeekBar) {}
-            })
-        }
-        speechBar.addView(volumeLabel)
-        speechBar.addView(gain, LinearLayout.LayoutParams(0, -1, 1f))
-        speechBar.visibility = if (drawer) View.VISIBLE else View.GONE
-        if (drawer) params.height += drawerHeight
         setting("settings.font_size_label", 13, 28, prefs.getInt("size", 18)) {
             area.textSize = it.toFloat()
             prefs.edit().putInt("size", it).apply()
@@ -326,7 +287,6 @@ internal class FloatingPanel(
             paint()
         }
         auto = toolbar.labelButton { act(0) }
-        listen = toolbar.labelButton { expand(true) }
         viewImage = toolbar.symbol(Glyph.IMAGE, "floating.preview") {
             val body = area.text as? android.text.Spanned
             body?.getSpans(0, body.length, ImageBand::class.java)
@@ -335,7 +295,7 @@ internal class FloatingPanel(
             visibility = View.GONE
             if (Build.VERSION.SDK_INT >= 26) tooltipText = contentDescription
         }
-        toolbar.symbol(Glyph.SETTINGS, "floating.settings") { expand(false) }
+        toolbar.symbol(Glyph.SETTINGS, "floating.settings") { expand() }
         drag(toolbar.symbol(Glyph.RESIZE, "floating.resize"), resize = true)
         drag(title)
         drag(area, turn = true)
@@ -417,7 +377,7 @@ internal class FloatingPanel(
             previewing(true)
         }.onFailure { failure() }
     }
-    fun update(chapterIndex: Int, chapter: String, position: String, page: FloatingPage?, text: String, progress: Float, stopped: Boolean, speaking: Boolean) {
+    fun update(chapterIndex: Int, chapter: String, position: String, page: FloatingPage?, text: String, progress: Float, stopped: Boolean) {
         title.text = chapter
         counter.text = position
         if (page == null || page !== illustrated) {
@@ -438,46 +398,29 @@ internal class FloatingPanel(
         }
         track.update(chapterIndex, progress, !stopped)
         paused = stopped
-        narrating = speaking
         refreshControls()
     }
     private fun refreshControls() {
-        area.setTextColor(appearance.ink(narrating))
-        play.icon = if (!narrating || paused) Glyph.PLAY else Glyph.PAUSE
-        play.contentDescription = I18n.t(when {
-            !narrating -> "tts.start_reading"
-            paused -> "tts.resume_reading"
-            else -> "tts.pause_reading"
-        })
-        play.invalidate()
-        val timed = !paused && !narrating
-        auto.visibility = if (narrating) View.GONE else View.VISIBLE
+        area.setTextColor(appearance.ink(false))
+        val timed = !paused
+        auto.visibility = View.VISIBLE
         auto.text = I18n.t(if (timed) "floating.auto_stop" else "floating.auto")
         auto.setTextColor(if (timed) accent else ink)
         auto.background = GradientDrawable().apply {
             setColor((accent and 0xffffff) or (if (timed) 0x39000000 else 0x18000000))
             cornerRadius = dp(16).toFloat()
         }
-        listen.text = (if (drawer) "⌄  " else "⌃  ") + I18n.t("floating.listen")
-        listen.setTextColor(if (narrating || drawer) accent else ink)
-        gain.progressTintList = android.content.res.ColorStateList.valueOf(accent)
-        gain.thumbTintList = gain.progressTintList
-        gain.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
-            (muted and 0xffffff) or 0x66000000)
-        volumeLabel.setTextColor(muted)
+        val seekTint = android.content.res.ColorStateList.valueOf(accent)
+        val seekBg = android.content.res.ColorStateList.valueOf((muted and 0xffffff) or 0x66000000)
         for (row in settingRows) for (i in 0 until row.childCount) {
             when (val view = row.getChildAt(i)) {
                 is TextView -> view.setTextColor(ink)
                 is SeekBar -> {
-                    view.progressTintList = gain.progressTintList
-                    view.thumbTintList = gain.thumbTintList
-                    view.progressBackgroundTintList = gain.progressBackgroundTintList
+                    view.progressTintList = seekTint
+                    view.thumbTintList = seekTint
+                    view.progressBackgroundTintList = seekBg
                 }
             }
-        }
-        for (index in listOf(0, 2, 3)) speechBar.getChildAt(index).apply {
-            isEnabled = narrating
-            alpha = if (narrating) 1f else 0.35f
         }
     }
     private fun paint() {
@@ -492,9 +435,9 @@ internal class FloatingPanel(
         title.setTextColor(accent)
         counter.setTextColor(muted)
         refreshControls()
-        val shadow = if (Color.luminance(appearance.ink(narrating)) < 0.32) Color.WHITE else Color.BLACK
+        val shadow = if (Color.luminance(appearance.ink(false)) < 0.32) Color.WHITE else Color.BLACK
         area.setShadowLayer(if (opacity < 200) 4f else 0f, 0f, 1f,
-            (shadow and 0xffffff) or (Color.alpha(appearance.ink(narrating)) shl 24))
+            (shadow and 0xffffff) or (Color.alpha(appearance.ink(false)) shl 24))
         track.light = appearance.light
         for ((dot, text, color) in swatches) {
             val selected = if (text) appearance.ink(false) or Color.BLACK else appearance.background
@@ -515,7 +458,7 @@ internal class FloatingPanel(
         if (size == null) {
             expanded = params.width to params.height
             params.width = dp(49); params.height = dp(44)
-            if (!paused) { if (narrating) onSpeech(SpeechAction.TOGGLE) else act(0) }
+            if (!paused) act(0)
         } else {
             params.width = size.first; params.height = size.second
             expanded = null

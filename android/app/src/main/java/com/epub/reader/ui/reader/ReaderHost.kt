@@ -61,7 +61,7 @@ internal fun ReaderHost(
         )
         ReaderScreen(
             book = book, progress = vm.progress, settings = settings, annotations = vm.annotations,
-            speech = vm.speech, corrections = vm.corrections, menu = menu,
+            corrections = vm.corrections, menu = menu,
             onChapterChange = { vm.goToChapter(it, remember = false) },
             onJumpToChapter = { vm.goToChapter(it) },
             syncingProgress = vm.github.running,

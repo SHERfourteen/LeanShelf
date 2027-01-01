@@ -16,8 +16,6 @@ import androidx.lifecycle.ViewModelProvider
 import com.zhongbai233.epub.reader.MainActivity
 import com.zhongbai233.epub.reader.RustBridge
 import com.zhongbai233.epub.reader.model.*
-import com.zhongbai233.epub.reader.tts.SpeechEngine
-import com.zhongbai233.epub.reader.tts.TtsManager
 import com.zhongbai233.epub.reader.viewmodel.ReaderViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -264,10 +262,8 @@ internal object ReaderNavigationRuntimeChecks {
             test.runOnMainSync { closed.dismissError() }
             report.put("invalid_import_preserves_shelf", true).put("obsolete_remote_cancelled", true)
             verifyReadingTools(closed)
-            verifySpeechFailures(test)
-            report.put("offline_speech_lifecycle", true)
             test.runOnMainSync { closed.closeBook() }
-            check(closed.annotations.config == null && !closed.speech.barVisible && closed.corrections.suggestions.isEmpty())
+            check(closed.annotations.config == null && closed.corrections.suggestions.isEmpty())
             report.put("reader_tools", true)
             report.put("superseded_open", true).put("failed_open_preserves_reader", true)
             report.put("passed",true).put("exact_startup_resume",true).put("cross_and_same_chapter_return",true).put("sequential_turn_has_no_history",true).put("remote_jump",true).put("encrypted_peer_progress",true).put("restart_history",true).put("explicit_close",true).put("long_press_location",true).put("round_button_click",true).put("continuous_reader",true)
@@ -334,44 +330,7 @@ internal object ReaderNavigationRuntimeChecks {
             }
             check(record.original == first && record.corrected == "乙" && record.status == "ignored")
 
-            val player = vm.speech.player
-            player.start(listOf(ContentBlock.BlankLine))
-            check(player.chapterFinished && !player.playing.value)
-            vm.speech.closeBar()
-            check(!player.chapterFinished)
         }
     }
 
-    private fun verifySpeechFailures(test: Instrumentation) = runBlocking {
-        withContext(Dispatchers.Main) {
-            val pending = CompletableDeferred<Continuation<ByteArray?>>()
-            val engine = object : SpeechEngine {
-                var closed = false
-                override suspend fun synthesize(text: String, voice: String, rate: Int, volume: Int): ByteArray? {
-                    if (text == "failure") return null
-                    return suspendCoroutine { pending.complete(it) }
-                }
-                override fun shutdown() { closed = true }
-            }
-            val player = TtsManager(test.targetContext, engine)
-            fun read(text: String) = player.start(listOf(ContentBlock.Paragraph(listOf(TextSpan(text)))))
-            try {
-                read("failure")
-                withTimeout(3000) { player.playing.first { !it } }
-                check(!player.chapterFinished && player.status.value == I18n.t("tts.error_synthesis_failed"))
-                read("late")
-                val reply = withTimeout(3000) { pending.await() }
-                player.pause()
-                check(player.paused.value)
-                player.stop()
-                reply.resume(null)
-                yield()
-                check(!player.playing.value && !player.paused.value && !player.chapterFinished)
-                check(player.status.value.isEmpty())
-            } finally {
-                player.destroy()
-            }
-            check(engine.closed)
-        }
-    }
 }
