@@ -1183,6 +1183,7 @@ mod tests {
                     "long reading position ".repeat(15)
                 )),
                 last_opened: (100 - i) as u64,
+                ..Default::default()
             })
             .collect();
         for width in [420., 820., 1509.] {

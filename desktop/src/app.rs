@@ -2271,6 +2271,7 @@ mod first_reader_preferences_tests {
             last_char_offset: 0,
             last_chapter_title: None,
             last_opened: 0,
+            ..Default::default()
         });
         app.reload_library();
         assert_eq!(app.library.books.len(), 1);

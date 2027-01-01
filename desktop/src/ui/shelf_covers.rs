@@ -200,6 +200,7 @@ mod tests {
                 last_char_offset: 0,
                 last_chapter_title: None,
                 last_opened: 0,
+                ..Default::default()
             })
             .collect();
         let ctx = egui::Context::default();
