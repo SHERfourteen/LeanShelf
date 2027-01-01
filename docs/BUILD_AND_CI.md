@@ -256,26 +256,6 @@ Running only the app module's tests misses that regression.
 For Android overlay or lifecycle changes, use an isolated API 29+ emulator.
 Build the diagnostic app and its instrumentation APK from `android/`.
 
-```sh
-./gradlew -PREADER_DIAGNOSTIC_APPLICATION_ID=local.reader.floating \
-  :app:assembleDebug :app:assembleDebugAndroidTest
-```
-
-Install the matching ABI's debug APK and the test APK. Enable “Display over
-other apps” for the diagnostic app, keep illustrations enabled and select
-realistic page turns. Run the following checks on the unlocked emulator.
-
-```sh
-for check in floating floating-preview floating-close; do
-  adb shell am instrument -w -e check "$check" \
-    local.reader.floating.test/com.zhongbai233.epub.reader.ui.reader.IllustrationInstrumentation
-done
-```
-
-Look for `floating=passed`, `preview=passed` and `close=passed`. The overlay
-tests generate their own book in the app cache. They check zoom, dismissal and
-the restored reading position. The rendering check alone needs no overlay permission.
-
 For AVKit changes, run the [iOS verification host](../ios/README.md) and
 `FloatingReaderUITests` with PiP in the upper right of a portrait iPad simulator.
 The button tests depend on system control placement. Verify background narration

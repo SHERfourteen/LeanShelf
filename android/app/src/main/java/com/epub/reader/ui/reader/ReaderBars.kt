@@ -34,7 +34,6 @@ internal fun ReaderBottomPanel(
     readerNight: Boolean,
     onToggleDayNight: () -> Unit,
     onShowAnnotations: () -> Unit,
-    onFloating: () -> Unit,
     onOpenCorrection: () -> Unit,
     onToggleSearch: () -> Unit,
     onShowStatistics: () -> Unit,
@@ -64,7 +63,6 @@ internal fun ReaderBottomPanel(
                 Box(Modifier.weight(1f)) {
                     ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { showMore = true }
                     DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                        DropdownMenuItem(text = { Text(I18n.t("floating.title"), maxLines = 1) }, onClick = { showMore = false; onClosePanel(); onFloating() })
                         DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), maxLines = 1) },
                             enabled = !syncingProgress, onClick = { showMore = false; onClosePanel(); onSyncProgress() })
                         DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { showMore = false; onClosePanel(); onToggleSearch() })

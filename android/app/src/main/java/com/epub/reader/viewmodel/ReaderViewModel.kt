@@ -557,7 +557,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         reviewPanelShowAll = false
     }
 
-    fun commitFloatingPosition(book: EpubBook, target: ReaderLocation) = progress.commitFloating(book, target)
 
     fun updateAutoStartSharing(start: Boolean) {
         autoStartSharing = start

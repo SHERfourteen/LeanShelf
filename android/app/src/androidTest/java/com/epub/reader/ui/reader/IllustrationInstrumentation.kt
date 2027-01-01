@@ -28,8 +28,6 @@ class IllustrationInstrumentation : Instrumentation() {
 
     override fun onStart() {
         when (val check = requested) {
-            "floating-preview", "floating-close" -> FloatingPreviewCheck.run(this, check == "floating-preview")
-            "floating" -> FloatingRuntimeChecks.run(this)
             "parity" -> PlatformParityRuntimeChecks.run(this)
             "selection", "selection-reduced" -> ReaderSelectionRuntimeChecks.run(this, check == "selection-reduced")
             "book-opening" -> BookOpeningRuntimeChecks.run(this)

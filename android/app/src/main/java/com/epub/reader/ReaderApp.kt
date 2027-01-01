@@ -20,7 +20,6 @@ import com.zhongbai233.epub.reader.ui.library.LibraryNavigation
 import com.zhongbai233.epub.reader.ui.reader.MultiPlatformSyncDialog
 import com.zhongbai233.epub.reader.ui.reader.ReaderHost
 import com.zhongbai233.epub.reader.ui.reader.ReadingStatsSheet
-import com.zhongbai233.epub.reader.ui.reader.rememberFloatingReader
 import com.zhongbai233.epub.reader.viewmodel.ReaderViewModel
 import kotlinx.coroutines.launch
 
@@ -62,22 +61,6 @@ internal fun ReaderApp(vm: ReaderViewModel, shareLink: String? = null, consumeSh
     }
     var showMultiPlatformSyncDialog by remember { mutableStateOf(false) }
     AppLifecycle(vm)
-    val floating = rememberFloatingReader(context, vm)
-    if (BuildConfig.DEBUG && context.packageName == "local.reader.floating") {
-        LaunchedEffect(floating, vm.isLoading) {
-            if (!vm.isLoading && vm.currentBook != null &&
-                context.intent.getBooleanExtra("floating_preview", false) &&
-                context.intent.getBooleanExtra("preview_overlay", false) &&
-                android.provider.Settings.canDrawOverlays(context)) {
-                context.intent.removeExtra("preview_overlay")
-                floating.open()
-            }
-        }
-    }
-    if (floating.active) {
-        BackHandler { floating.close() }
-        return
-    }
     if (showMultiPlatformSyncDialog) {
         MultiPlatformSyncDialog(vm, onDismiss = { showMultiPlatformSyncDialog = false })
     }
@@ -130,7 +113,7 @@ internal fun ReaderApp(vm: ReaderViewModel, shareLink: String? = null, consumeSh
                     alpha = if (bookMotion.active && bookMotion.showShelf) 0f else 1f
                 }) {
                     ReaderHost(
-                        vm, currentBook, bookMotion, drawerState, floating,
+                        vm, currentBook, bookMotion, drawerState,
                         showMultiPlatformSyncDialog, openSync = { showMultiPlatformSyncDialog = true },
                         closeReader = { closeReader() },
                     )

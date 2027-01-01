@@ -29,16 +29,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: ReaderViewModel = viewModel()
             LaunchedEffect(vm) {
-                if (BuildConfig.DEBUG && packageName == "local.reader.floating" && intent.getBooleanExtra("floating_preview", false)) {
-                    vm.settings.updateLanguage("zh_cn")
-                    vm.settings.markReaderIntroductionShown()
-                    val sample = if (intent.getBooleanExtra("floating_fixture", false)) {
-                        java.io.File(cacheDir, "floating-test.epub")
-                    } else {
-                        java.io.File(filesDir, "floating.epub")
-                    }
-                    vm.openFromPath(sample.path, intent.getIntExtra("preview_chapter", 0))
-                }
                 // Isolated debug preview uses synthetic text; never opens a user's book.
                 if (BuildConfig.DEBUG && packageName.startsWith("local.reader.") && intent.getBooleanExtra("txt_import_preview", false)) {
                     vm.settings.updateLanguage("zh_cn")

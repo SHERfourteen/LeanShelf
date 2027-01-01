@@ -304,7 +304,7 @@ internal fun ReaderScreen(
                 )
             }
             ReaderToolbars(
-                controls, menu, settings, publication, annotations,
+                controls, menu, settings, annotations,
                 book, currentChapter, chapter, progress.history.lastOrNull(), navigationPulse, syncingProgress,
             )
             val dismiss = { controls.panel = null }

@@ -161,26 +161,6 @@ fn book_entry_to_android_json(
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_floatingDelayMs(
-    mut env: JNIEnv,
-    _class: JClass,
-    text: JString,
-    speed: i32,
-    image_seconds: i32,
-    after_manual_turn: jboolean,
-) -> jni::sys::jlong {
-    let Ok(value) = env.get_string(&text) else {
-        return 0;
-    };
-    let text: String = value.into();
-    reader_core::floating::PageTiming::from(text.as_str()).delay_ms(
-        speed,
-        image_seconds,
-        after_manual_turn != 0,
-    ) as jni::sys::jlong
-}
-
 static OPEN_OPERATIONS: Lazy<reader_core::open_operation::Registry> = Lazy::new(Default::default);
 
 #[unsafe(no_mangle)]

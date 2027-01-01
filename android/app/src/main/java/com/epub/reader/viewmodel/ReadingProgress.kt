@@ -224,15 +224,6 @@ internal class ReadingProgress(
         return true
     }
 
-    fun commitFloating(publication: EpubBook, target: ReaderLocation) {
-        if (book !== publication || target.chapter !in publication.chapters.indices || target == location) return
-        invalidateJump()
-        location = target
-        positionRevision++
-        save()
-        onNavigate()
-    }
-
     fun update(block: Int, charOffset: Int) {
         val chapter = book?.chapters?.getOrNull(location.chapter) ?: return
         val next = ReaderLocation(location.chapter, block.coerceIn(0, chapter.blocks.lastIndex.coerceAtLeast(0)), charOffset.coerceAtLeast(0))

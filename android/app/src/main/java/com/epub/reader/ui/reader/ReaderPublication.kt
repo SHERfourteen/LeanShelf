@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 
 private val decoder = Json { ignoreUnknownKeys = true }
 
-/** A floating reader can use this immutable snapshot after the full screen leaves composition. */
+/** CSS/JS style state and loader for the current publication. */
 private class StyleSource(
     private val path: String,
     private val css: String,
@@ -66,12 +66,6 @@ internal class ReaderPublication(private val path: String, private val prefs: Sh
         events = events + (chapter to (previous + node))
         presentations = presentations - chapter
         source = StyleSource(path, css, scripts, events)
-    }
-
-    fun snapshot(): (Int) -> NativePresentation {
-        val cached = presentations
-        val loader = source
-        return { index -> cached[index] ?: loader.load(index) }
     }
 
     @Composable

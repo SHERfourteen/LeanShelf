@@ -2,7 +2,6 @@
 package com.zhongbai233.epub.reader
 
 object RustBridge {
-    external fun floatingDelayMs(text: String, speed: Int, imageSeconds: Int, afterManualTurn: Boolean): Long
     external fun readingTools(request: String): String?
     external fun bookCategories(dataDir: String, request: String): String?
     external fun bookTaxonomy(dataDir: String, request: String): String?

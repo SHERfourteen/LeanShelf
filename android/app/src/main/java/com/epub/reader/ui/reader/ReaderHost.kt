@@ -17,7 +17,6 @@ internal fun ReaderHost(
     book: EpubBook,
     motion: BookPresentation,
     drawerState: DrawerState,
-    floating: FloatingReader,
     syncDialogVisible: Boolean,
     openSync: () -> Unit,
     closeReader: () -> Unit,
@@ -28,7 +27,7 @@ internal fun ReaderHost(
     DisposableEffect(vm) { onDispose { vm.showReadingPage(false); ReaderImageCache.clear() } }
     val covered = vm.isLoading || vm.textImport.visible || motion.active || drawerState.isOpen || drawerState.isAnimationRunning ||
         vm.showStatistics || vm.showSearch || vm.annotations.panelVisible || vm.contribution.visible ||
-        vm.showReviewPanel || syncDialogVisible || floating.menu || vm.receivingSharedBooks ||
+        vm.showReviewPanel || syncDialogVisible || vm.receivingSharedBooks ||
         vm.errorMessage != null || (vm.showUpdateDialog && vm.updateInfo != null)
 
     CompositionLocalProvider(LocalLayoutDirection provides (if (settings.tocSide == "right") LayoutDirection.Rtl else LayoutDirection.Ltr)) {
@@ -61,7 +60,6 @@ internal fun ReaderHost(
             search = { vm.showSearch = true },
             statistics = { vm.openStatistics(true) },
             sync = { if (vm.github.enabled) vm.github.syncNow() else openSync() },
-            floating = { floating.presentation = it; floating.menu = true },
             contribute = vm.contribution::prepare,
             returnToPrevious = vm::goBackChapter,
         )

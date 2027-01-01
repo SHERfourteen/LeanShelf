@@ -28,7 +28,6 @@ internal class ReaderMenuActions(
     val search: () -> Unit,
     val statistics: () -> Unit,
     val sync: () -> Unit,
-    val floating: ((Int) -> NativePresentation) -> Unit,
     val contribute: () -> Unit,
     val returnToPrevious: () -> Unit,
 )
@@ -111,7 +110,7 @@ internal fun ReaderControls.Effects(
 @OptIn(ExperimentalLayoutApi::class)
 internal fun BoxScope.ReaderToolbars(
     controls: ReaderControls, menu: ReaderMenuActions, settings: ReaderSettings,
-    publication: ReaderPublication, annotations: ReaderAnnotations,
+    annotations: ReaderAnnotations,
     book: EpubBook, currentChapter: Int, chapter: Chapter?, returnPoint: ReaderReturnPoint?,
     navigationPulse: Int, syncingProgress: Boolean,
 ) {
@@ -140,7 +139,6 @@ internal fun BoxScope.ReaderToolbars(
             readerNight = settings.readingDark,
             onToggleDayNight = settings::toggleReaderDayNight,
             onShowAnnotations = { annotations.panelVisible = true },
-            onFloating = { menu.floating(publication.snapshot()) },
             onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
             onToggleSearch = menu.search,
             onShowStatistics = menu.statistics,
