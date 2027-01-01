@@ -286,7 +286,15 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Idempotent metadata backfill for newly imported books; call on Library.disk. */
     private fun backfillTaxonomyAfterImport(): Boolean = runCatching {
-        val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"backfill\"}") ?: return false)
+        val incompleteIds = library.books
+            .filter { it.authors.isEmpty() || it.tags.isEmpty() || it.publisher.isNullOrBlank() || it.pubYear == null }
+            .map { it.id }
+            .filter { it.isNotBlank() }
+        if (incompleteIds.isEmpty()) return false
+        val ids = org.json.JSONArray()
+        incompleteIds.forEach { ids.put(it) }
+        val request = JSONObject().put("action", "backfill").put("ids", ids).toString()
+        val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, request) ?: return false)
         if (!reply.getBoolean("ok")) {
             addLog("Taxonomy backfill failed: ${reply.optString("error")}")
             return false

@@ -16,6 +16,11 @@ name: Android Build
                 required: false
                 type: string
                 default: android-build
+            require-signing:
+                description: "Require a non-debug release signature (used by release workflow)."
+                required: false
+                type: boolean
+                default: false
         secrets:
             ANDROID_KEYSTORE_BASE64:
                 required: false
@@ -144,29 +149,58 @@ jobs:
                   chmod +x gradlew
                   ./gradlew :app:assembleRelease --stacktrace
 
-            - name: Package Android artifacts
+            - name: Package Android artifacts and verify APK signatures
               shell: bash
+              env:
+                  REQUIRE_SIGNING: ${{ inputs.require-signing }}
               run: |
                   set -euo pipefail
                   mkdir -p android-assets
                   shopt -s nullglob
                   found=0
+                  apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+                  first_apk=""
                   for apk in android/app/build/outputs/apk/release/*.apk; do
                     base=$(basename "$apk" .apk)
                     abi=$(echo "$base" | sed -nE 's/.*-(arm64-v8a|armeabi-v7a|x86_64|x86)-release.*/\1/p')
                     if [ -z "$abi" ]; then abi="universal"; fi
-                    cp "$apk" "android-assets/RustEpubReader-Android-${abi}-${{ inputs.version }}.apk"
+                    dest="android-assets/LeanShelf-Android-${abi}-${{ inputs.version }}.apk"
+                    cp "$apk" "$dest"
+                    if [ -z "$first_apk" ]; then first_apk="$dest"; fi
+                    certs=$("$apksigner" verify --print-certs "$dest")
+                    if [ "$REQUIRE_SIGNING" = "true" ]; then
+                      if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+                        echo "ERROR: ANDROID_KEYSTORE_BASE64 secret required for release signing"
+                        exit 1
+                      fi
+                      if echo "$certs" | grep -q "CN=Android Debug"; then
+                        echo "ERROR: Refusing to publish a debug-signed APK: $dest"
+                        exit 1
+                      fi
+                      if ! echo "$certs" | grep -q "CN=LeanShelf"; then
+                        echo "ERROR: APK signer DN is not CN=LeanShelf: $certs"
+                        exit 1
+                      fi
+                    fi
                     found=$((found+1))
                   done
                   if [ "$found" -eq 0 ]; then
                     echo "ERROR: No APK found"
                     exit 1
                   fi
+                  if [ -n "$first_apk" ]; then
+                    "$apksigner" verify --print-certs "$first_apk" > android-assets/SIGNING-CERT.txt
+                  fi
+                  (cd android-assets && sha256sum LeanShelf-Android-*.apk > SHA256SUMS.txt)
                   ls -la android-assets
+                  cat android-assets/SHA256SUMS.txt
 
             - name: Upload Android artifact
               uses: actions/upload-artifact@v4
               with:
                   name: ${{ inputs.artifact-prefix }}-apk
-                  path: android-assets/RustEpubReader-Android-*-${{ inputs.version }}.apk
+                  path: |
+                      android-assets/LeanShelf-Android-*.apk
+                      android-assets/SHA256SUMS.txt
+                      android-assets/SIGNING-CERT.txt
                   if-no-files-found: error

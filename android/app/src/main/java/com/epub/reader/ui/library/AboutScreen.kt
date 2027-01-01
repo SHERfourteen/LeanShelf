@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,8 @@ import com.zhongbai233.epub.reader.BuildConfig
 import com.zhongbai233.epub.reader.R
 import com.zhongbai233.epub.reader.i18n.I18n
 import com.zhongbai233.epub.reader.ui.theme.ReaderGeometry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,6 +40,7 @@ fun AboutScreen(
     @Suppress("UNUSED_VARIABLE") val langVersion = I18n.version
     val uriHandler = LocalUriHandler.current
     var exportStatus by remember { mutableStateOf<String?>(null) }
+    var legalAsset by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -140,6 +145,23 @@ fun AboutScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = { legalAsset = "legal/LICENSE" },
+                    modifier = Modifier.weight(1f),
+                    shape = ReaderGeometry.Shape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) { Text(I18n.t("about.full_license"), fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = { legalAsset = "legal/NOTICE" },
+                    modifier = Modifier.weight(1f),
+                    shape = ReaderGeometry.Shape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) { Text(I18n.t("about.view_notice"), fontSize = 12.sp) }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
             OutlinedButton(
                 onClick = {
                     val path = onExportLogs()
@@ -217,6 +239,40 @@ fun AboutScreen(
             Spacer(Modifier.height(40.dp))
         }
     }
+
+    legalAsset?.let { assetPath ->
+        LegalNoticeDialog(assetPath, onDismiss = { legalAsset = null })
+    }
+}
+
+@Composable
+private fun LegalNoticeDialog(assetPath: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val content by produceState(initialValue = "", assetPath) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrDefault("")
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(I18n.t(if (assetPath.endsWith("NOTICE")) "about.view_notice" else "about.full_license")) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    text = content.ifEmpty { "…" },
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(I18n.t("common.close")) }
+        },
+    )
 }
 
 @Composable

@@ -1,5 +1,7 @@
 # Reading appearance and interface linking
 
+> LeanShelf Android scope note: Android builds default to package ID `com.leanshelf.reader` and keep only vertical continuous scrolling (pagination/curl removed). Isolated `local.reader.*` application IDs are only for diagnostic instrumentation runs; the phrase "normal application ID" in diagnostic tests refers to the release package ID `com.leanshelf.reader`.
+
 iOS and Android store a reading style as a pair of light and dark variants. Each variant has its own paper color, text color, optional background image, and image strength. Font selection, font size, spacing, margins and reading anchors remain in the existing shared settings.
 
 Editing a preset creates or replaces **My style**, leaving built-in presets unchanged. The editor keeps a local draft and an explicit editing target. Changing the active appearance does not change that target. Save commits both variants together; Cancel and Back discard the draft. Desktop preserves separate light/dark paper, ink, background image and strength alongside its existing reading controls.
@@ -55,7 +57,7 @@ The iOS AppIcon catalog uses the existing iOS/Android brand, exported as an opaq
 
 ## First reading defaults and introduction
 
-A new mobile profile selects ambient light as its automatic source, keeps both appearance links enabled, and displays time plus a battery icon. Missing sensor data still falls back to system appearance. All three platforms start in paging mode with the realistic curl animation. Stored settings, including an explicit disabled status display or a different page animation, take precedence; legacy source decoding remains unchanged. Display reset also restores paging with a realistic curl.
+A new mobile profile selects ambient light as its automatic source, keeps both appearance links enabled, and displays time plus a battery icon. Missing sensor data still falls back to system appearance. Desktop and iOS start in paging mode with the realistic curl animation; on Android LeanShelf, reading uses only vertical continuous scrolling (paging and page-curl were removed). Stored settings, including an explicit disabled status display or a different page animation, take precedence; legacy source decoding remains unchanged. Display reset also restores paging with a realistic curl.
 
 The first prepared reader presents a short introduction after its book-opening transition. Mobile uses one bottom sheet; desktop uses one modal. The introduction explains page turns, revealing controls, the bottom-right menu, appearance settings, and mobile status information. The versioned local `reader.introduction.v1` flag (desktop `reader_introduction_seen`) is recorded on actual presentation. Dismissal does not change reading position; subsequent books, restarts and foreground changes do not trigger another presentation. Existing readers migrate to seen from prior reading evidence, while preferences such as language alone do not suppress the first-reading introduction.
 

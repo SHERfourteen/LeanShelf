@@ -54,6 +54,7 @@ pub fn ensure_author(library: &mut Library, raw: &str) -> Option<String> {
         id: id.clone(),
         name: name.clone(),
         sort_key: sort_key(&name),
+        aliases: Vec::new(),
     });
     Some(id)
 }
@@ -65,11 +66,9 @@ pub fn ensure_tag(library: &mut Library, raw: &str) -> Option<String> {
         return None;
     }
     let lower = name.to_lowercase();
-    if let Some(existing) = library
-        .tags
-        .iter()
-        .find(|t| t.name.to_lowercase() == lower || t.aliases.iter().any(|a| a.to_lowercase() == lower))
-    {
+    if let Some(existing) = library.tags.iter().find(|t| {
+        t.name.to_lowercase() == lower || t.aliases.iter().any(|a| a.to_lowercase() == lower)
+    }) {
         return Some(existing.id.clone());
     }
     if library.tags.len() >= MAX_ENTRIES {
@@ -147,14 +146,29 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             "shelves": &library.shelves,
         }),
         "backfill" => {
-            let updated = backfill(&mut library, root)?;
+            let only_ids: Option<Vec<String>> = match request.get("ids") {
+                Some(value) if !value.is_null() => Some(
+                    value
+                        .as_array()
+                        .ok_or("taxonomy.error_books")?
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect(),
+                ),
+                _ => None,
+            };
+            let updated = backfill_selected(&mut library, root, only_ids.as_deref())?;
             dirty = updated > 0;
             json!({ "updated": updated })
         }
         "author-rename" => {
             let id = require_id(request)?;
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
-            if library.authors.iter().any(|a| a.id != id && a.name == name) {
+            if library
+                .authors
+                .iter()
+                .any(|a| a.id != id && a.name.eq_ignore_ascii_case(&name))
+            {
                 return Err("taxonomy.error_duplicate".into());
             }
             let author = library
@@ -162,8 +176,16 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                 .iter_mut()
                 .find(|a| a.id == id)
                 .ok_or("taxonomy.error_missing")?;
-            author.name = name.clone();
+            let old_name = std::mem::replace(&mut author.name, name.clone());
             author.sort_key = sort_key(&name);
+            if !old_name.eq_ignore_ascii_case(&name)
+                && !author
+                    .aliases
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&old_name))
+            {
+                author.aliases.push(old_name);
+            }
             dirty = true;
             json!({ "id": id, "name": name })
         }
@@ -187,6 +209,28 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                     }
                     let mut seen = HashSet::new();
                     book.authors.retain(|r| seen.insert(r.id.clone()));
+                }
+            }
+            let from_names: Vec<String> = library
+                .authors
+                .iter()
+                .find(|a| a.id == from)
+                .map(|a| {
+                    std::iter::once(a.name.clone())
+                        .chain(a.aliases.iter().cloned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(into_author) = library.authors.iter_mut().find(|a| a.id == into) {
+                for alias in from_names {
+                    if !alias.eq_ignore_ascii_case(&into_author.name)
+                        && !into_author
+                            .aliases
+                            .iter()
+                            .any(|a| a.eq_ignore_ascii_case(&alias))
+                    {
+                        into_author.aliases.push(alias);
+                    }
                 }
             }
             library.authors.retain(|a| a.id != from);
@@ -248,7 +292,11 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
         }
         "tag-create" => {
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
-            if library.tags.iter().any(|t| t.name.to_lowercase() == name.to_lowercase()) {
+            if library
+                .tags
+                .iter()
+                .any(|t| t.name.to_lowercase() == name.to_lowercase())
+            {
                 return Err("taxonomy.error_duplicate".into());
             }
             let id = ensure_tag(&mut library, &name).ok_or("taxonomy.error_limit")?;
@@ -273,7 +321,10 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             let old_name = tag.name.clone();
             tag.name = name.clone();
             if old_name.to_lowercase() != name.to_lowercase()
-                && !tag.aliases.iter().any(|a| a.eq_ignore_ascii_case(&old_name))
+                && !tag
+                    .aliases
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&old_name))
             {
                 tag.aliases.push(old_name);
             }
@@ -295,7 +346,9 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             if from == into {
                 return Err("taxonomy.error_duplicate".into());
             }
-            if !library.tags.iter().any(|t| t.id == into) || !library.tags.iter().any(|t| t.id == from) {
+            if !library.tags.iter().any(|t| t.id == into)
+                || !library.tags.iter().any(|t| t.id == from)
+            {
                 return Err("taxonomy.error_missing".into());
             }
             for book in &mut library.books {
@@ -307,6 +360,28 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                     }
                     let mut seen = HashSet::new();
                     book.tags.retain(|r| seen.insert(r.id.clone()));
+                }
+            }
+            let from_names: Vec<String> = library
+                .tags
+                .iter()
+                .find(|t| t.id == from)
+                .map(|t| {
+                    std::iter::once(t.name.clone())
+                        .chain(t.aliases.iter().cloned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(into_tag) = library.tags.iter_mut().find(|t| t.id == into) {
+                for alias in from_names {
+                    if !alias.eq_ignore_ascii_case(&into_tag.name)
+                        && !into_tag
+                            .aliases
+                            .iter()
+                            .any(|a| a.eq_ignore_ascii_case(&alias))
+                    {
+                        into_tag.aliases.push(alias);
+                    }
                 }
             }
             library.tags.retain(|t| t.id != from);
@@ -407,7 +482,11 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
         }
         "shelf-create" => {
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
-            let rule = request["rule"].as_str().unwrap_or_default().trim().to_string();
+            let rule = request["rule"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string();
             if rule.is_empty() {
                 return Err("taxonomy.error_rule".into());
             }
@@ -541,9 +620,36 @@ fn year_from_date(date: &str) -> Option<i32> {
 /// Fill author/tag registries and publisher/year fields from per-book
 /// `BookConfig.metadata`. Idempotent: existing (manual) data is never overwritten.
 pub fn backfill(library: &mut Library, root: &str) -> Result<usize, String> {
-    let ids: Vec<String> = library.books.iter().map(|b| b.id.clone()).collect();
+    backfill_selected(library, root, None)
+}
+
+fn backfill_selected(
+    library: &mut Library,
+    root: &str,
+    only_ids: Option<&[String]>,
+) -> Result<usize, String> {
+    let mut selected: Vec<String> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    for book in &library.books {
+        let matches_selection = match only_ids {
+            Some(ids) => ids.iter().any(|id| id == &book.id),
+            None => true,
+        };
+        if matches_selection && seen_ids.insert(book.id.clone()) {
+            selected.push(book.id.clone());
+        }
+    }
     let mut updated = 0usize;
-    for id in ids {
+    for id in selected {
+        let complete = library.books.iter().find(|b| b.id == id).is_some_and(|b| {
+            !b.authors.is_empty()
+                && !b.tags.is_empty()
+                && b.publisher.is_some()
+                && b.pub_year.is_some()
+        });
+        if complete {
+            continue;
+        }
         let Some(config) = Library::load_book_config(root, &id)? else {
             continue;
         };
@@ -705,14 +811,15 @@ fn tokenize_rule(rule: &str) -> Vec<String> {
 fn validate_rule(rule: &str) -> Result<(), String> {
     let is_op = |t: &str| t.eq_ignore_ascii_case("and") || t.eq_ignore_ascii_case("or");
     let raw_tokens = tokenize_rule(rule);
-    if raw_tokens.first().map_or(true, |t| is_op(t)) || raw_tokens.last().map_or(false, |t| is_op(t)) {
+    if raw_tokens.first().is_none_or(|t| is_op(t)) || raw_tokens.last().is_some_and(|t| is_op(t)) {
         return Err("taxonomy.error_rule".into());
     }
     for pair in raw_tokens.windows(2) {
         if is_op(&pair[0]) && is_op(&pair[1]) {
             return Err("taxonomy.error_rule".into());
         }
-    }    let groups = split_keyword(rule, "or");
+    }
+    let groups = split_keyword(rule, "or");
     if groups.is_empty() {
         return Err("taxonomy.error_rule".into());
     }
@@ -734,12 +841,27 @@ fn validate_rule(rule: &str) -> Result<(), String> {
                 "tag" | "author" | "series" | "publisher" | "format" => {}
                 "status" => {
                     let v = value.to_lowercase();
-                    if !matches!(v.as_str(), "unread" | "reading" | "finished" | "read" | "想读" | "未读" | "在读" | "已读") {
+                    if !matches!(
+                        v.as_str(),
+                        "unread"
+                            | "reading"
+                            | "finished"
+                            | "read"
+                            | "想读"
+                            | "未读"
+                            | "在读"
+                            | "已读"
+                    ) {
                         return Err("taxonomy.error_rule".into());
                     }
                 }
                 "year" => {
-                    if value.parse::<i32>().ok().filter(|y| (1000..=2999).contains(y)).is_none() {
+                    if value
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|y| (1000..=2999).contains(y))
+                        .is_none()
+                    {
                         return Err("taxonomy.error_rule".into());
                     }
                 }
@@ -786,7 +908,11 @@ fn term_matches(library: &Library, book: &BookEntry, term: &str) -> bool {
         return false;
     };
     let field = field.trim().to_ascii_lowercase();
-    let value = value.trim().trim_matches('"').trim_matches('\'').to_lowercase();
+    let value = value
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .to_lowercase();
     if value.is_empty() {
         return false;
     }
@@ -801,12 +927,23 @@ fn term_matches(library: &Library, book: &BookEntry, term: &str) -> bool {
         }),
         "author" => book.authors.iter().any(|r| {
             library.authors.iter().any(|a| {
-                a.id == r.id && (a.name.to_lowercase().contains(&value) || a.sort_key.contains(&value))
+                a.id == r.id
+                    && (a.name.to_lowercase().contains(&value)
+                        || a.sort_key.contains(&value)
+                        || a.aliases
+                            .iter()
+                            .any(|al| al.to_lowercase().contains(&value)))
             })
         }),
         "status" => status_matches(book.status, &value),
-        "series" => book.series.as_deref().is_some_and(|s| s.to_lowercase().contains(&value)),
-        "publisher" => book.publisher.as_deref().is_some_and(|s| s.to_lowercase().contains(&value)),
+        "series" => book
+            .series
+            .as_deref()
+            .is_some_and(|s| s.to_lowercase().contains(&value)),
+        "publisher" => book
+            .publisher
+            .as_deref()
+            .is_some_and(|s| s.to_lowercase().contains(&value)),
         "year" => book.pub_year.is_some_and(|y| y.to_string() == value),
         "format" => value == "epub",
         _ => false,
@@ -838,31 +975,38 @@ pub fn rule_matches(library: &Library, book: &BookEntry, rule: &str) -> bool {
 
 /// Search across title, authors, tags, publisher and series.
 pub fn matches_query(library: &Library, book: &BookEntry, query: &str) -> bool {
-    let q = query.trim().to_lowercase();
+    let norm = |s: &str| s.nfkc().collect::<String>().to_lowercase();
+    let q = norm(query.trim());
     if q.is_empty() {
         return true;
     }
-    if book.title.to_lowercase().contains(&q) {
-        return true;
-    }
-    if book.publisher.as_deref().is_some_and(|p| p.to_lowercase().contains(&q)) {
-        return true;
-    }
-    if book.series.as_deref().is_some_and(|s| s.to_lowercase().contains(&q)) {
+    if norm(&book.title).contains(&q) {
         return true;
     }
     if book
-        .authors
-        .iter()
-        .any(|r| library.authors.iter().any(|a| a.id == r.id && a.name.to_lowercase().contains(&q)))
+        .publisher
+        .as_deref()
+        .is_some_and(|p| norm(p).contains(&q))
     {
         return true;
     }
-    if book
-        .tags
-        .iter()
-        .any(|r| library.tags.iter().any(|t| t.id == r.id && t.name.to_lowercase().contains(&q)))
-    {
+    if book.series.as_deref().is_some_and(|s| norm(s).contains(&q)) {
+        return true;
+    }
+    if book.authors.iter().any(|r| {
+        library.authors.iter().any(|a| {
+            a.id == r.id
+                && (norm(&a.name).contains(&q) || a.aliases.iter().any(|al| norm(al).contains(&q)))
+        })
+    }) {
+        return true;
+    }
+    if book.tags.iter().any(|r| {
+        library
+            .tags
+            .iter()
+            .any(|t| t.id == r.id && norm(&t.name).contains(&q))
+    }) {
         return true;
     }
     false
@@ -896,11 +1040,18 @@ pub fn sorted_indices(library: &Library, sort: &str) -> Vec<usize> {
                 .cmp(&library.books[a].last_opened)
                 .then_with(|| library.books[a].title.cmp(&library.books[b].title))
         }),
-        "author" => indices.sort_by(|&a, &b| {
-            author_sort(library, &library.books[a])
-                .cmp(&author_sort(library, &library.books[b]))
-                .then_with(|| library.books[a].title.cmp(&library.books[b].title))
-        }),
+        "author" => {
+            let keys: Vec<String> = library
+                .books
+                .iter()
+                .map(|b| author_sort(library, b))
+                .collect();
+            indices.sort_by(|&a, &b| {
+                keys[a]
+                    .cmp(&keys[b])
+                    .then_with(|| library.books[a].title.cmp(&library.books[b].title))
+            });
+        }
         "publisher" => indices.sort_by(|&a, &b| {
             library.books[a]
                 .publisher
@@ -914,11 +1065,14 @@ pub fn sorted_indices(library: &Library, sort: &str) -> Vec<usize> {
                 .then_with(|| library.books[a].title.cmp(&library.books[b].title))
         }),
         "status" => indices.sort_by_key(|&i| status_rank(library.books[i].status)),
-        _ => indices.sort_by(|&a, &b| {
-            sort_key(&library.books[a].title)
-                .cmp(&sort_key(&library.books[b].title))
-                .then_with(|| library.books[a].title.cmp(&library.books[b].title))
-        }),
+        _ => {
+            let keys: Vec<String> = library.books.iter().map(|b| sort_key(&b.title)).collect();
+            indices.sort_by(|&a, &b| {
+                keys[a]
+                    .cmp(&keys[b])
+                    .then_with(|| library.books[a].title.cmp(&library.books[b].title))
+            });
+        }
     }
     indices
 }
@@ -959,8 +1113,16 @@ mod tests {
         assert_eq!(a, ensure_author(&mut library, "张三").unwrap());
         library.save_to(&root).unwrap();
 
-        command(&root, &json!({"action":"author-assign","id":a,"books":[book.id],"role":"aut"})).unwrap();
-        command(&root, &json!({"action":"author-assign","id":b,"books":[book.id],"role":"trl"})).unwrap();
+        command(
+            &root,
+            &json!({"action":"author-assign","id":a,"books":[book.id],"role":"aut"}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"author-assign","id":b,"books":[book.id],"role":"trl"}),
+        )
+        .unwrap();
         let state = command(&root, &json!({"action":"list"})).unwrap();
         assert_eq!(state["authors"].as_array().unwrap().len(), 2);
         let loaded = Library::load_from(&root).unwrap();
@@ -989,19 +1151,62 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        command(&root, &json!({"action":"tag-assign","id":sci,"books":[b1.id,b2.id]})).unwrap();
-        command(&root, &json!({"action":"tag-assign","id":fantasy,"books":[b1.id]})).unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":sci,"books":[b1.id,b2.id]}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":fantasy,"books":[b1.id]}),
+        )
+        .unwrap();
 
         let loaded = Library::load_from(&root).unwrap();
-        assert_eq!(loaded.books.iter().find(|b| b.id == b1.id).unwrap().tags.len(), 2);
-        assert_eq!(loaded.books.iter().find(|b| b.id == b2.id).unwrap().tags.len(), 1);
+        assert_eq!(
+            loaded
+                .books
+                .iter()
+                .find(|b| b.id == b1.id)
+                .unwrap()
+                .tags
+                .len(),
+            2
+        );
+        assert_eq!(
+            loaded
+                .books
+                .iter()
+                .find(|b| b.id == b2.id)
+                .unwrap()
+                .tags
+                .len(),
+            1
+        );
 
-        command(&root, &json!({"action":"tag-rename","id":sci,"name":"科幻小说"})).unwrap();
-        command(&root, &json!({"action":"tag-merge","from":fantasy,"into":sci})).unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-rename","id":sci,"name":"科幻小说"}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-merge","from":fantasy,"into":sci}),
+        )
+        .unwrap();
         let loaded = Library::load_from(&root).unwrap();
         assert_eq!(loaded.tags.len(), 1);
         assert_eq!(loaded.tags[0].name, "科幻小说");
-        assert_eq!(loaded.books.iter().find(|b| b.id == b1.id).unwrap().tags.len(), 1);
+        assert_eq!(
+            loaded
+                .books
+                .iter()
+                .find(|b| b.id == b1.id)
+                .unwrap()
+                .tags
+                .len(),
+            1
+        );
 
         command(&root, &json!({"action":"tag-delete","id":sci})).unwrap();
         let loaded = Library::load_from(&root).unwrap();
@@ -1016,17 +1221,19 @@ mod tests {
         let book = add_book(&mut library, &root, "红楼梦");
         library.save_to(&root).unwrap();
 
-        let mut config = BookConfig::default();
-        config.id = book.id.clone();
-        config.title = book.title.clone();
-        config.epub_path = book.path.clone();
-        config.metadata = Some(EpubMetadata {
-            author: Some("[清] 曹雪芹".into()),
-            subject: Some("古典文学".into()),
-            publisher: Some("人民文学出版社".into()),
-            date: Some("2008-01-12".into()),
+        let mut config = BookConfig {
+            id: book.id.clone(),
+            title: book.title.clone(),
+            epub_path: book.path.clone(),
+            metadata: Some(EpubMetadata {
+                author: Some("[清] 曹雪芹".into()),
+                subject: Some("古典文学".into()),
+                publisher: Some("人民文学出版社".into()),
+                date: Some("2008-01-12".into()),
+                ..Default::default()
+            }),
             ..Default::default()
-        });
+        };
         crate::annotations::save_config(&root, &mut config).unwrap();
 
         let first = command(&root, &json!({"action":"backfill"})).unwrap();
@@ -1060,9 +1267,21 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        command(&root, &json!({"action":"tag-assign","id":sci,"books":[a.id]})).unwrap();
-        command(&root, &json!({"action":"book-status","books":[a.id],"status":"reading"})).unwrap();
-        command(&root, &json!({"action":"book-status","books":[b.id],"status":"finished"})).unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":sci,"books":[a.id]}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"book-status","books":[a.id],"status":"reading"}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"book-status","books":[b.id],"status":"finished"}),
+        )
+        .unwrap();
 
         let shelf = command(
             &root,
@@ -1075,7 +1294,11 @@ mod tests {
         assert_eq!(books.len(), 1);
         assert_eq!(books[0].as_str().unwrap(), a.id);
 
-        command(&root, &json!({"action":"shelf-update","id":id,"rule":"tag=科幻 OR status=finished"})).unwrap();
+        command(
+            &root,
+            &json!({"action":"shelf-update","id":id,"rule":"tag=科幻 OR status=finished"}),
+        )
+        .unwrap();
         let eval = command(&root, &json!({"action":"shelf-evaluate","id":id})).unwrap();
         assert_eq!(eval["books"].as_array().unwrap().len(), 2);
 
@@ -1087,7 +1310,10 @@ mod tests {
         let order = sorted_indices(&loaded, "title");
         assert_eq!(loaded.books[order[0]].title, "红楼梦");
 
-        let err = command(&root, &json!({"action":"book-status","books":[a.id],"status":"nope"}));
+        let err = command(
+            &root,
+            &json!({"action":"book-status","books":[a.id],"status":"nope"}),
+        );
         assert!(err.is_err());
     }
 
@@ -1105,11 +1331,19 @@ mod tests {
         assert_eq!(again["id"].as_str().unwrap(), id);
         assert_eq!(again["existing"], true);
 
-        command(&root, &json!({"action":"author-assign","id":id,"books":[book.id]})).unwrap();
+        command(
+            &root,
+            &json!({"action":"author-assign","id":id,"books":[book.id]}),
+        )
+        .unwrap();
         let loaded = Library::load_from(&root).unwrap();
         assert_eq!(loaded.books[0].authors.len(), 1);
 
-        command(&root, &json!({"action":"author-unassign","id":id,"books":[book.id]})).unwrap();
+        command(
+            &root,
+            &json!({"action":"author-unassign","id":id,"books":[book.id]}),
+        )
+        .unwrap();
         let loaded = Library::load_from(&root).unwrap();
         assert!(loaded.books[0].authors.is_empty());
         assert_eq!(loaded.authors.len(), 1, "registry entry stays for reuse");
@@ -1123,33 +1357,312 @@ mod tests {
         let b2 = add_book(&mut library, &root, "BookTwo");
         library.save_to(&root).unwrap();
 
-        let t1 = command(&root, &json!({"action":"tag-create","name":"Rock and Roll"})).unwrap()["id"]
-            .as_str().unwrap().to_string();
-        let t2 = command(&root, &json!({"action":"tag-create","name":"War OR Peace"})).unwrap()["id"]
-            .as_str().unwrap().to_string();
-        command(&root, &json!({"action":"tag-assign","id":t1,"books":[b1.id]})).unwrap();
-        command(&root, &json!({"action":"tag-assign","id":t2,"books":[b2.id]})).unwrap();
+        let t1 = command(
+            &root,
+            &json!({"action":"tag-create","name":"Rock and Roll"}),
+        )
+        .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let t2 = command(&root, &json!({"action":"tag-create","name":"War OR Peace"})).unwrap()
+            ["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":t1,"books":[b1.id]}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":t2,"books":[b2.id]}),
+        )
+        .unwrap();
 
-        let s1 = command(&root, &json!({"action":"shelf-create","name":"RockShelf","rule":"tag=\"Rock and Roll\""})).unwrap();
+        let s1 = command(
+            &root,
+            &json!({"action":"shelf-create","name":"RockShelf","rule":"tag=\"Rock and Roll\""}),
+        )
+        .unwrap();
         let s1_id = s1["id"].as_str().unwrap().to_string();
         let eval = command(&root, &json!({"action":"shelf-evaluate","id":s1_id})).unwrap();
         assert_eq!(eval["books"].as_array().unwrap().len(), 1);
         assert_eq!(eval["books"][0].as_str().unwrap(), b1.id);
 
         // Renaming keeps old name in aliases so existing shelf rules still match.
-        command(&root, &json!({"action":"tag-rename","id":t1,"name":"Rock Classics"})).unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-rename","id":t1,"name":"Rock Classics"}),
+        )
+        .unwrap();
         let eval = command(&root, &json!({"action":"shelf-evaluate","id":s1_id})).unwrap();
         assert_eq!(eval["books"][0].as_str().unwrap(), b1.id);
 
         // Quoted OR inside value must not split the rule.
-        let s2 = command(&root, &json!({"action":"shelf-create","name":"WarShelf","rule":"tag=\"War OR Peace\""})).unwrap();
+        let s2 = command(
+            &root,
+            &json!({"action":"shelf-create","name":"WarShelf","rule":"tag=\"War OR Peace\""}),
+        )
+        .unwrap();
         let s2_id = s2["id"].as_str().unwrap();
         let eval = command(&root, &json!({"action":"shelf-evaluate","id":s2_id})).unwrap();
         assert_eq!(eval["books"].as_array().unwrap().len(), 1);
         assert_eq!(eval["books"][0].as_str().unwrap(), b2.id);
 
-        for bad in ["tag=", "foo=bar", "status=nope", "year=abc", "tag", "OR tag=x"] {
-            assert!(command(&root, &json!({"action":"shelf-create","name":"Bad","rule":bad})).is_err(), "should reject {bad}");
+        for bad in [
+            "tag=",
+            "foo=bar",
+            "status=nope",
+            "year=abc",
+            "tag",
+            "OR tag=x",
+        ] {
+            assert!(
+                command(
+                    &root,
+                    &json!({"action":"shelf-create","name":"Bad","rule":bad})
+                )
+                .is_err(),
+                "should reject {bad}"
+            );
         }
+    }
+
+    #[test]
+    fn tag_merge_preserves_smart_shelf_rules_via_aliases() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let b1 = add_book(&mut library, &root, "奇幻之书");
+        let b2 = add_book(&mut library, &root, "其他书");
+        library.save_to(&root).unwrap();
+
+        let into_id = command(&root, &json!({"action":"tag-create","name":"科幻小说"})).unwrap()
+            ["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let from_id = command(&root, &json!({"action":"tag-create","name":"奇幻"})).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        command(
+            &root,
+            &json!({"action":"tag-assign","id":from_id,"books":[b1.id]}),
+        )
+        .unwrap();
+
+        let shelf = command(
+            &root,
+            &json!({"action":"shelf-create","name":"奇幻架","rule":"tag=奇幻"}),
+        )
+        .unwrap();
+        let shelf_id = shelf["id"].as_str().unwrap();
+        let before = command(&root, &json!({"action":"shelf-evaluate","id":shelf_id})).unwrap();
+        assert_eq!(before["books"].as_array().unwrap().len(), 1);
+
+        command(
+            &root,
+            &json!({"action":"tag-merge","from":from_id,"into":into_id}),
+        )
+        .unwrap();
+        let after = command(&root, &json!({"action":"shelf-evaluate","id":shelf_id})).unwrap();
+        assert_eq!(after["books"].as_array().unwrap().len(), 1);
+        assert_eq!(after["books"][0].as_str().unwrap(), b1.id);
+
+        let list = command(&root, &json!({"action":"list"})).unwrap();
+        let tags = list["tags"].as_array().unwrap();
+        assert_eq!(tags.len(), 1);
+        let aliases: Vec<&str> = tags[0]["aliases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(
+            aliases.contains(&"奇幻"),
+            "aliases should contain 奇幻: {aliases:?}"
+        );
+        assert!(!aliases.contains(&"科幻小说"));
+        let _ = b2;
+    }
+
+    #[test]
+    fn author_rename_and_merge_preserve_author_rules() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let b1 = add_book(&mut library, &root, "作品一");
+        let b2 = add_book(&mut library, &root, "作品二");
+        library.save_to(&root).unwrap();
+
+        let a_old = command(&root, &json!({"action":"author-create","name":"旧笔名"})).unwrap()
+            ["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let a_merge_from = command(&root, &json!({"action":"author-create","name":"合并源"}))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        command(
+            &root,
+            &json!({"action":"author-assign","id":a_old,"books":[b1.id]}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"author-assign","id":a_merge_from,"books":[b2.id]}),
+        )
+        .unwrap();
+
+        let shelf = command(
+            &root,
+            &json!({"action":"shelf-create","name":"作者架","rule":"author=旧笔名"}),
+        )
+        .unwrap();
+        let shelf_id = shelf["id"].as_str().unwrap().to_string();
+        assert_eq!(
+            command(&root, &json!({"action":"shelf-evaluate","id":shelf_id})).unwrap()["books"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+
+        command(
+            &root,
+            &json!({"action":"author-rename","id":a_old,"name":"新笔名"}),
+        )
+        .unwrap();
+        let after_rename =
+            command(&root, &json!({"action":"shelf-evaluate","id":shelf_id})).unwrap();
+        assert_eq!(after_rename["books"].as_array().unwrap().len(), 1);
+        assert_eq!(after_rename["books"][0].as_str().unwrap(), b1.id);
+
+        let shelf2 = command(
+            &root,
+            &json!({"action":"shelf-create","name":"合并架","rule":"author=合并源"}),
+        )
+        .unwrap();
+        let shelf2_id = shelf2["id"].as_str().unwrap().to_string();
+        command(
+            &root,
+            &json!({"action":"author-merge","from":a_merge_from,"into":a_old}),
+        )
+        .unwrap();
+        let after_merge =
+            command(&root, &json!({"action":"shelf-evaluate","id":shelf2_id})).unwrap();
+        let merged_books: Vec<&str> = after_merge["books"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(merged_books.len(), 2);
+        assert!(merged_books.contains(&b1.id.as_str()));
+        assert!(merged_books.contains(&b2.id.as_str()));
+
+        let list = command(&root, &json!({"action":"list"})).unwrap();
+        let authors = list["authors"].as_array().unwrap();
+        let target = authors
+            .iter()
+            .find(|a| a["id"].as_str() == Some(a_old.as_str()))
+            .unwrap();
+        let aliases: Vec<&str> = target["aliases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(aliases.contains(&"旧笔名"));
+        assert!(aliases.contains(&"合并源"));
+
+        let loaded = Library::load_from(&root).unwrap();
+        let book1 = loaded.books.iter().find(|b| b.id == b1.id).unwrap();
+        assert!(matches_query(&loaded, book1, "旧笔名"));
+        assert!(matches_query(&loaded, book1, "合并源"));
+    }
+
+    #[test]
+    fn backfill_ids_only_processes_requested_books() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let b1 = add_book(&mut library, &root, "书一");
+        let b2 = add_book(&mut library, &root, "书二");
+        library.save_to(&root).unwrap();
+
+        for book in [&b1, &b2] {
+            let mut config = BookConfig {
+                id: book.id.clone(),
+                title: book.title.clone(),
+                epub_path: book.path.clone(),
+                metadata: Some(EpubMetadata {
+                    author: Some("某作者".into()),
+                    subject: Some("标签甲".into()),
+                    publisher: Some("某出版社".into()),
+                    date: Some("2020-05-01".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            crate::annotations::save_config(&root, &mut config).unwrap();
+        }
+
+        let res = command(&root, &json!({"action":"backfill","ids":[b1.id, b1.id]})).unwrap();
+        assert_eq!(res["updated"], 1);
+        let loaded = Library::load_from(&root).unwrap();
+        let lb1 = loaded.books.iter().find(|b| b.id == b1.id).unwrap();
+        let lb2 = loaded.books.iter().find(|b| b.id == b2.id).unwrap();
+        assert_eq!(lb1.authors.len(), 1);
+        assert_eq!(lb1.tags.len(), 1);
+        assert_eq!(lb1.publisher.as_deref(), Some("某出版社"));
+        assert_eq!(lb1.pub_year, Some(2020));
+        assert!(lb2.authors.is_empty());
+        assert!(lb2.tags.is_empty());
+        assert!(lb2.publisher.is_none());
+        assert!(lb2.pub_year.is_none());
+
+        let none_res = command(&root, &json!({"action":"backfill","ids":[]})).unwrap();
+        assert_eq!(none_res["updated"], 0);
+        let loaded = Library::load_from(&root).unwrap();
+        let lb2 = loaded.books.iter().find(|b| b.id == b2.id).unwrap();
+        assert!(lb2.authors.is_empty());
+    }
+
+    #[test]
+    fn matches_query_normalizes_fullwidth_nfkc() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let book = add_book(&mut library, &root, "ABC 测试");
+        assert!(matches_query(&library, &book, "ａｂｃ"));
+        assert!(matches_query(&library, &book, "abc"));
+        assert!(matches_query(&library, &book, "测试"));
+    }
+
+    #[test]
+    fn sorted_indices_order_matches_expected() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let _b1 = add_book(&mut library, &root, "B 标题");
+        let _b2 = add_book(&mut library, &root, "A 标题");
+        let _b3 = add_book(&mut library, &root, "C 标题");
+        let a1 = ensure_author(&mut library, "张三").unwrap();
+        let a2 = ensure_author(&mut library, "李四").unwrap();
+        library.books[0].authors.push(AuthorRef {
+            id: a1,
+            role: "aut".into(),
+        });
+        library.books[1].authors.push(AuthorRef {
+            id: a2,
+            role: "aut".into(),
+        });
+
+        let title_order = sorted_indices(&library, "title");
+        assert_eq!(title_order, vec![1, 0, 2]);
+
+        let author_order = sorted_indices(&library, "author");
+        assert_eq!(author_order, vec![2, 1, 0]);
     }
 }

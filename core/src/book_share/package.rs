@@ -164,7 +164,7 @@ pub fn cleanup_abandoned(root: &str) {
         if value["purpose"].as_str() != Some("reader-book-share-staging-v1") {
             continue;
         }
-        let Some(pid) = value["pid"]
+        let Some(_pid) = value["pid"]
             .as_u64()
             .and_then(|p| i32::try_from(p).ok())
             .filter(|p| *p > 0)
@@ -172,7 +172,7 @@ pub fn cleanup_abandoned(root: &str) {
             continue;
         };
         #[cfg(unix)]
-        let alive = unsafe { libc::kill(pid, 0) == 0 }
+        let alive = unsafe { libc::kill(_pid, 0) == 0 }
             || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
         #[cfg(not(unix))]
         let alive = value["created"]

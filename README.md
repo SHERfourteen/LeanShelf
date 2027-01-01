@@ -1,54 +1,96 @@
 # LeanShelf
 
-> **基于 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader) 的增强版本（Apache-2.0）**
-> 上游版权归 zhongbai233 及上游贡献者所有；本仓库仅发布增量修改与配套文档，保留上游 `LICENSE` 与 `NOTICE`，不构成与上游的官方关联或背书。
+![CI](https://github.com/SHERfourteen/LeanShelf/actions/workflows/ci.yml/badge.svg)
 
-LeanShelf 是一个以 Rust 为共享核心、Android 端使用 Jetpack Compose 的 EPUB 阅读器。在保留上游「Rust 核心 + 本地排版 + 不依赖 WebView」架构的基础上，重点强化了**书库分类维度（作者 / 标签 / 阅读状态 / 智能书架）**、**防误触设置控件**、**Android 跨平台构建可用性**与**性能表现**。
+[English README](README.en.md) · [Releases](https://github.com/SHERfourteen/LeanShelf/releases) · [提交 Issue](https://github.com/SHERfourteen/LeanShelf/issues)
 
-## 与上游的主要差异
+> **LeanShelf 是 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader) 的 Android 衍生作品（Apache License 2.0）**
+> 上游版权归 zhongbai2333 及上游贡献者所有。本仓库保留上游 `LICENSE` 与 `NOTICE` 全文，并在 APK 的 `assets/legal/` 内置二者、在「关于」页提供全文查看。本项目与上游作者无隶属或官方背书关系。
 
-| 类别 | 内容 |
-|---|---|
-| 构建 | Windows 下 Android JNI 构建修复（`gradle-daemon-jvm.properties` toolchain、`rquickjs-sys` bindgen 头文件查找）；详见 `scripts/prepare-vendor.ps1` 与 `patches/0003-rquickjs-sys-bindgen-headers.patch` |
-| 设置防误触 | 字号、行距、段距、缩进、标题缩放滑块改为「仅横向拖动生效 + 步进取值 + 点击轨道无效」，消除误触 |
-| 性能 | `READER_RUST_PROFILE=release-fast`（opt-level=3）可选用更快的 Rust 编译档；真机 Redmi 24069RA21C（Android 17，120Hz）12 次往返滑动 3922 帧，P50/P95/P99 = **5 / 6 / 8 ms**，janky 0.03%；打开书 PSS **150.5 MB** |
-| 数据层（纯 Rust） | 全量解析 EPUB creators / contributors / publishers / subjects / 日期；作者与标签注册表 + 每书多值引用（`AuthorRef` / `TagRef`）；阅读状态、出版社、系列、出版年份；`bookTaxonomy` JNI 命令；幂等回填；拼音/`unicode-normalization` 搜索与多字段排序；引号感知的智能书架规则引擎与合法性校验 |
-| 书库 UI | 状态 / 作者 / 标签 / 智能书架筛选芯片；标题 / 作者 / 标签 / 出版社 / 系列 / 年份搜索；6 种排序；书卡与列表项展示作者与标签；多选批量改状态 / 加标签 / 指定作者 |
-| 管理与详情 | 标签重命名 / 合并 / 删除面板（重命名保留旧名到 `aliases`，旧书架规则继续命中）；智能书架创建 / 编辑 / 删除与条件构造器 / 规则表达式双模式；书籍详情面板编辑状态 / 作者 / 标签 / 出版社 / 系列 / 出版年份 |
-| 数据格式 | 继续沿用上游 JSON 书库（`library.json`），新增字段全部 `#[serde(default)]`，旧书库零迁移；一条 `bookTaxonomy` 命令贯穿全部分类编辑并经 `library.reload()` 持久化 |
+LeanShelf 是一款以 Rust 为共享核心、Android 端使用 Jetpack Compose 的 EPUB 阅读器，面向**个人本地化阅读体验定制**：以纵向连续滚动为唯一阅读方式，强化作者/标签/智能书架书库管理、左右利手自适应目录手势与简洁沉浸界面。
 
-## 构建
+## 默认包名与并存说明
 
-### Android（Windows 交叉编译）
+- 源码默认 `applicationId` 就是 **`com.leanshelf.reader`**（`android/app/build.gradle.kts`），与上游官方版 `com.zhongbai233.epub.reader` **可并存安装，各自应用私有目录与书架数据互不影响**。
+- 无需任何 `-P` 参数即可通过 `./gradlew :app:assembleRelease` 复现同样的包名。`-PREADER_DIAGNOSTIC_APPLICATION_ID=local.reader.*` 仅供压测/仪器测试脚本临时指定隔离包名，不用于正式发版。
+- 共享协议提醒：局域网互传发现仍使用上游 Bonjour 服务名 `_epubreader._tcp`，书籍分享链接 scheme 也沿用上游；若与官方版同时开启局域网互传或同步到同一个远端仓库，需自行留意设备选择/冲突。应用私有存储本身相互隔离。
 
-需要 JDK 21、Android SDK（platform 35 / build-tools 36 / NDK 26.1）、LLVM（含 `libclang.dll` 与 `lib/clang/<ver>/include`）、Rust Android targets 与 `cargo-ndk 4.1.2`。
+## 当前实际功能（以此为准）
+
+### 阅读界面与手势
+- **仅纵向连续滚动**：只保留上下滚动翻页方式，跨章连续衔接；分页器、卷页模块（`pagecurl`）、翻页方式设置项与强制单栏开关均已从 Android 端删除。
+- **单击呼出底部横向悬浮面板**：单击正文任意区域一次直接呼出正下方圆角半透明面板（默认隐藏，约 4 秒无操作自动隐藏，点击面板外收起）。面板不与屏幕左、右、底三侧接触；内容为一行章节比+整体阅读百分比+细进度条，以及横向 4 项入口：昼夜切换、书签/批注、设置（一次点击直开主题与设置面板）、更多（同步阅读进度、书内搜索、统计、纠错下拉菜单）。呼出时不显示顶部阅读栏，左上角无 X 退出按钮；左边缘系统返回手势正常退出回书库。
+- **左右利手可自定义目录手势**：设置主面板提供「目录手势呼出位置」二选一：左侧（左利手，默认）或右侧（右利手），持久化保存。手势热区位于所选屏幕边缘内侧 28–84dp（避开系统返回手势边缘带），向内滑动呼出目录抽屉；目录抽屉也从所选同一侧弹出，目录与正文排版方向保持 LTR。原先左边缘的竖线视觉提示条已按反馈完全去除。
+- **阅读进度与状态栏**：按当前阅读块/字符位置计算真实整体进度（而非简单章序号比例），显示在右下角（与沉浸式状态一起常显，可在设置关闭）和底部面板顶部；目录抽屉每一章右侧显示该章进度百分比（当前章实时进度、之前章节 100%、后续章节 0%）。左下角电量图标为两端镜像对称的圆角电池样式。
+
+### 已移除的功能（LeanShelf 主动裁剪）
+为避免冗余与减小维护面，Android 端已移除：**TTS 语音播放**（含面板按钮、TTS 控制条、语音设置页、Edge TTS 引擎与播放管理代码）、**悬浮阅读小窗**（含语音字幕模式与 `SYSTEM_ALERT_WINDOW` 权限，AndroidManifest 不再声明该权限）。桌面端与 iOS 上游原有同名功能不在本次 Android 裁剪范围内。
+
+### 书库分类与搜索
+- **元数据与编辑**：多值作者/标签注册表、阅读状态（未读/在读/读完）、出版社、系列、出版年份；书籍详情编辑、多选批量改状态/加标签/指定作者；标签管理面板（创建、重命名、合并、删除）与智能书架（条件构造器或规则表达式）。
+- **别名兼容规则**：标签与作者均支持 `aliases`。重命名、合并标签或合并作者时会把旧名称与旧别名合并进目标项的 `aliases`（去重）；规则中的 `tag=` 与 `author=` 都会匹配别名，因此重命名/合并后旧智能书架规则仍能命中（已有单元测试覆盖）。
+- **搜索与排序**：搜索对查询与书名、出版社、系列、作者名/别名、标签名统一做 **Unicode NFKC 归一化 + 小写化子串匹配**（全角/半角字符可互相命中）；**拼音仅用于标题/作者排序键，不提供拼音全拼搜索**。排序支持标题拼音、最近打开、作者、出版社、年份、阅读状态，排序键在排序前预计算，避免比较器中重复计算拼音。
+- **回填与持久化**：回填仅填充空缺的作者/标签/出版社/出版年份（不覆盖人工修改），元数据四项已齐全的书在读取单书配置文件前就会被内存跳过；导入后只对元数据不完整的候选书传入 `ids` 定向回填，仅当确实有字段被更新（`updated > 0`）才重新加载书架缓存；打开单本书只对该书 ID 定向回填，且仅在书名或回填信息变化时刷新缓存。所有新增字段 `#[serde(default)]`，沿用上游 `library.json` 格式，旧书库零迁移。
+
+### 智能书架规则语法与边界（如实说明）
+- 基本形式为空白分隔的 `field=value` 词项，支持与 `AND`、`OR` 逻辑运算（`AND` 优先级高于 `OR`），形成扁平的 DNF 表达式。
+- 值可用英文双引号或单引号包裹以包含空格、`AND`/`OR` 字面词（如 `tag="科幻 AND 奇幻"`）。
+- 字段与匹配语义：`tag` 精确匹配标签 ID/名称/别名（不区分大小写）；`author` 子串匹配作者名称/别名或拼音 `sort_key`；`series`、`publisher` 子串匹配；`status` 状态匹配；`year` 四位年份等值匹配；`format` 当前固定为 `epub`。
+- **暂不支持**：括号分组、`NOT` 取反、数值不等式（如 `year>2015`）；`tag` 精确匹配与其余文本字段子串匹配的语义差异请注意（条件构造器面板生成规则时会自动处理）。
+
+## 构建（可复现）
+
+### 环境要求
+JDK 21、Android SDK（platform 35、build-tools 36.0.0、NDK `26.1.10909125`）、LLVM（含 `libclang.dll` 与对应头文件目录，设置 `LIBCLANG_PATH`）、Rust（含 Android targets 与 `cargo-ndk 4.1.2`）。
+
+### Android 构建
+Windows 交叉编译如需校验 `vendor/rquickjs-sys` 头文件补丁，可先运行 `./scripts/prepare-vendor.ps1`（对应 `patches/0003-rquickjs-sys-bindgen-headers.patch`）。
 
 ```powershell
-# 可选：校验/恢复 vendor/rquickjs-sys/build.rs 的本地补丁
-./scripts/prepare-vendor.ps1
-
-$env:READER_RUST_PROFILE = 'release-fast'   # 可选：更快（体积略大）
 cd android
+# 不传任何包名参数：默认构建出的就是 com.leanshelf.reader
 ./gradlew.bat :app:assembleRelease
 ```
+产物位于 `android/app/build/outputs/apk/release/`（`arm64-v8a`、`armeabi-v7a`、`x86_64` 三个分包）。
 
-产物在 `android/app/build/outputs/apk/release/`，含 `arm64-v8a`、`armeabi-v7a`、`x86_64`。
+- **本地默认签名**：未提供密钥库时，Gradle 按惯例使用 debug 签名，仅适合本机调试，不用于正式发版。
+- **本地正式签名**：设置环境变量 `ANDROID_KEYSTORE_FILE`、`ANDROID_KEY_ALIAS`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD` 后，`release` 构建自动使用正式签名（见 `android/app/build.gradle.kts`）。
+- **CI 正式发版签名**：正式 Release 由 GitHub Actions 使用仓库 Secrets（`ANDROID_KEYSTORE_BASE64` 等 4 项）签名，并在打包后强校验 `apksigner verify` 通过、证书不含 `CN=Android Debug` 且证书 DN 含 `CN=LeanShelf`，同时生成 `SHA256SUMS.txt` 与 `SIGNING-CERT.txt`。请勿用本地无签名参数构建的包冒充正式 Release。
 
-### Rust 核心测试
+## 测试与 CI 检查
+
+推送前建议在本地跑齐 CI 核心检查：
 
 ```bash
-cargo test -p reader_core --lib
+# Rust
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked -p reader_core --all-features --lib
+
+# 多语言词条一致性（中英文共享键、代码引用存在性）
+python3 scripts/check-i18n.py
 ```
 
-> 上游 `vendor/epaint` 与本仓库保留的 `vendor/rquickjs-sys` 均为依赖源码的 vendored 副本，各自许可证与署名见 `NOTICE`；`vendor/rquickjs-sys/build.rs` 含 Windows/Android 交叉编译的本地补丁（对应 `patches/0003-rquickjs-sys-bindgen-headers.patch`）。`scripts/prepare-vendor.ps1` 可在需要时校验/恢复该补丁。
+```powershell
+# Android 单测与 release lint（与 CI android-gradle-check 一致）
+cd android
+./gradlew.bat :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild --stacktrace
+```
 
-## 致谢与知识产权
+本仓库聚焦 Android 与共享 Rust 核心：CI 覆盖 Rust fmt/clippy/测试与脚本自测、Windows 核心回归、Android 单测/lint 与 Android APK 构建；iOS 未纳入本仓库发布矩阵。发版使用 `python3 scripts/bump-version.py` 升级版本（各端版本字段保持一致），打 `vX.Y.Z` 标签推送后由 `release.yml` 完成校验、正式签名构建与 GitHub Release 发布。详见 [贡献指南](CONTRIBUTING.md)。
 
-- 本项目是 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader)（版权所有 © zhongbai233 及贡献者，Apache License 2.0）的衍生作品。上游的 `LICENSE`、`NOTICE` 与上游提交历史均完整保留；所有修改文件均带有修改声明。
-- 新增依赖：`pinyin`（MIT）、`unicode-normalization`（(MIT OR Apache-2.0) AND Unicode-3.0），完整许可证文本与版权署名见 `NOTICE`。
-- 没有使用 GPL/AGPL 项目（Calibre、Kavita、Calibre-Web、KOReader 等）的代码，仅参考其设计思路。
-- 本项目与上游作者无隶属或背书关系；上游商标与名称仅用于标明来源。
+## 性能测试口径说明
 
-## 许可证
+本仓库的实测数据均标明设备/模拟器、屏幕刷新率、测试书目数量与统计口径（帧耗时分布 vs Android gfxinfo jank/vsync 统计不可混用为同一口径）。早期验收导入测试覆盖过 14 本真实 EPUB（含 17.5MB 长篇），后续界面迭代后的模拟器验收样本与测量结果记录在对应 Release 说明中；未经大样本压测的规模不作外推承诺。
 
-本项目沿用 **Apache License 2.0**，见 [LICENSE](LICENSE)；署名与第三方声明见 [NOTICE](NOTICE)。
+## 本版 14 本模拟器实测摘要（样本与口径已标注）
+
+在 Windows AVD `test`（Android 15、1080×2400、**60Hz** 刷新率）上用 14 本带完整作者/标签/出版社/年份的测试 EPUB 实测：13 本批量导入端到端约 3.1s，13 本书库基础上单本追加导入约 5.0s（含 UI 自动化轮询开销），作者/标签筛选芯片导入后立即可用。该环境下 12 次快速滑动的 `gfxinfo` 原始分项为：`Janky frames 1.61%`、`Janky frames (legacy) 40.36%`、P50/P95 `18/27 ms`、`Missed Vsync 0`——不同 jank 口径差异显著，故本仓库不混用「0 掉帧」与 P95 数字，完整原始数据见 `docs/releases/1.0.0.md`。
+
+## 致谢与许可证
+
+- 衍生自 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader)（Apache License 2.0），`LICENSE`、`NOTICE` 与上游提交历史保留；核心源码修改文件保留修改声明头。
+- 新增 Rust 依赖 `pinyin`（MIT）与 `unicode-normalization`，完整许可与版权文本见 `NOTICE`（APK 内置 `assets/legal/NOTICE`，也可在 App「关于」页直接查看）。
+- 未使用 GPL/AGPL 阅读器项目（Calibre、KOReader 等）代码。
+
+本项目许可证为 **Apache License 2.0**，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。

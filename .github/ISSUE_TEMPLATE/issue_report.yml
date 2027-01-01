@@ -8,7 +8,7 @@ body:
       value: |
         感谢反馈！为了更快定位问题，请尽量提供：
         - **程序版本**（关于页面可查看）
-        - **操作系统与平台**（Windows / macOS / Linux / Android / iOS / iPadOS）
+        - **Android 版本与设备型号**
         - **复现步骤**
         - **日志或截图**（如涉及崩溃、渲染异常、Android 或 iOS 安装/启动问题）
 
@@ -34,15 +34,8 @@ body:
       description: 问题出现在哪些平台？（可多选）
       multiple: true
       options:
-        - Windows (x64)
-        - Windows (ARM64)
-        - macOS (Apple Silicon)
-        - macOS (Intel)
-        - Linux (x64)
-        - Linux (ARM64)
-        - Android
-        - iOS (iPhone)
-        - iPadOS (iPad)
+        - Android 手机
+        - Android 平板
     validations:
       required: true
 
@@ -52,18 +45,15 @@ body:
       label: 影响范围
       description: 问题主要发生在哪一部分？
       options:
-        - 桌面端阅读 / 书库管理
         - Android 阅读 / 安装 / 启动
-        - iOS / iPadOS 阅读 / 导入 / 启动
-        - EPUB 解析 / 渲染
-        - TXT 转 EPUB
-        - 悬浮阅读 / 画中画 / 后台朗读
-        - 阅读进度 / 标注 / 多设备同步
+        - 书库分类 / 作者 / 标签 / 智能书架
+        - EPUB / TXT 解析与排版
+        - 阅读进度 / 批注 / 多设备同步
         - 搜索 / 导出 / 分享
         - 中文纠错（CSC）/ 模型加载
-        - 自更新 / Release 产物
+        - Release 产物 / 签名与校验
         - 构建 / CI / 发布
-        - 文档 / 示例
+        - 文档
         - 其他
     validations:
       required: true

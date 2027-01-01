@@ -221,7 +221,7 @@ jobs:
               working-directory: android
               run: |
                   chmod +x gradlew
-                  ./gradlew :pagecurl:testDebugUnitTest :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild --stacktrace
+                  ./gradlew :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild --stacktrace
 
     build-desktop:
         name: Build desktop packages
@@ -237,9 +237,3 @@ jobs:
             version: ci-${{ github.sha }}
             artifact-prefix: ci-android
 
-    build-ios:
-        name: Build and check iOS
-        uses: ./.github/workflows/ios-build.yml
-        with:
-            version: ci-${{ github.sha }}
-            artifact-prefix: ci-ios

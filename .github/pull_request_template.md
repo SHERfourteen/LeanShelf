@@ -39,7 +39,7 @@
 - [ ] 如修改共享核心，已检查桌面、Android 与 iOS 桥接调用是否兼容
 - [ ] 如修改发布流程，已检查 workflow YAML 与产物路径
 
-请写明实际运行的命令与结果；未运行的检查请说明原因。完整流程见 [贡献指南](https://github.com/zhongbai2333/RustEpubReader/blob/main/CONTRIBUTING.md)。
+请写明实际运行的命令与结果；未运行的检查请说明原因。完整流程见 [贡献指南](https://github.com/SHERfourteen/LeanShelf/blob/main/CONTRIBUTING.md)。
 
 ## 兼容性/风险评估
 

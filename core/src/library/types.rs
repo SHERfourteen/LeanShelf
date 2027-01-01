@@ -122,6 +122,8 @@ pub struct Author {
     pub name: String,
     #[serde(default)]
     pub sort_key: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

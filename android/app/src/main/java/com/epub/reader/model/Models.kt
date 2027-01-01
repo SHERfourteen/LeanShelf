@@ -173,6 +173,7 @@ data class LibraryAuthor(
     val id: String = "",
     val name: String = "",
     @SerialName("sort_key") val sortKey: String = "",
+    val aliases: List<String> = emptyList(),
 )
 
 @Serializable

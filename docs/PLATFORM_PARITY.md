@@ -6,11 +6,11 @@
 
 ## 共同功能
 
-- EPUB 导入，原生滚动和分页，原生／混合／经典三档排版、独立脚本开关、强制单栏，以及原生支持范围内的插图、表格和脚注。
+- EPUB 导入与本地排版（原生／混合／经典三档样式策略、独立脚本开关）；桌面与 iOS 支持滚动与分页及强制单栏，**Android 版 LeanShelf 仅保留纵向连续滚动**（已移除分页、卷页与强制单栏），插图、表格和脚注支持以原生排版范围为准。
 - 书库搜索、排序、网格／列表、多选管理、原书导出、归档、恢复及归档内删除。
 - GitHub 私有书库同步先处理阅读进度，再处理书签、高亮和笔记，随后在后台传输书籍文件；支持大文件分块及失败文件重试。局域网配对及对外书籍分享另有各自入口。
 - 阅读记录恢复、阅读中的远端进度跳转及返回入口；阅读统计、批注 Markdown 导出、书库备份校验与合并恢复。
-- 本地字体导入、20 款字体下载库及预览、外观联动、在线朗读、可选 MacBERT 章节纠错。
+- 本地字体导入、20 款字体下载库及预览、外观联动、可选 MacBERT 章节纠错（在线朗读仅桌面与 iOS 保留，**Android 版 LeanShelf 已移除 TTS 与悬浮阅读**）。
 
 三端均采用原生排版和受限脚本适配，不具备浏览器级 CSS／JavaScript 兼容性。阅读入口处理 EPUB 和 TXT 转换，PDF 阅读未接入。
 
@@ -22,9 +22,10 @@
 | TXT 逐项取消标题、从原文补选标题、正文摘录 | 已接入 | 已接入 | 已接入 |
 | 从文件选择器一次导入多本 EPUB | 已接入；后台逐本导入、单本失败不阻断 | 已接入 | 已接入；单本失败不阻断 |
 | 中英文字体分开设置／英文跟随中文 | 已接入 | 已接入；绘制与分页测量共用字形范围 | 已接入 |
-| 在线朗读 | Edge 在线语音 | Edge 在线语音 | Edge 在线语音，另可选系统语音 |
-| [悬浮阅读](FLOATING_READER.md) | 独立小窗、置顶、隐身及自定义显隐快捷键 | 跨应用悬浮窗，需系统授权 | 系统画中画，iPad 可在进入前预览 |
-| 小窗排版与插图 | 首行缩进、图文混排、放大预览 | 首行缩进、图文混排、双指缩放 | 两行或四行，插图单独一页 |
+| 翻页方式 | 原生滚动 / 分页 / 卷页 | 仅纵向连续滚动（LeanShelf 定制） | 原生滚动 / 分页 |
+| 在线朗读 | Edge 在线语音 | 已移除（LeanShelf 裁剪 TTS） | Edge 在线语音，另可选系统语音 |
+| [悬浮阅读](FLOATING_READER.md) | 独立小窗、置顶、隐身及自定义显隐快捷键 | 已移除（LeanShelf 无 `SYSTEM_ALERT_WINDOW` 权限） | 系统画中画，iPad 可在进入前预览 |
+| 小窗排版与插图 | 首行缩进、图文混排、放大预览 | 随悬浮阅读一并移除 | 两行或四行，插图单独一页 |
 | 本机系统语音朗读 | 未接入 | 未接入 | 已接入；取决于可用系统语音 |
 | 选词查词 | 原生服务结果／主动打开汉典 | 原生服务结果／主动打开汉典 | 系统词典或自定义服务 |
 | 选词翻译 | 原生结果、语言选择、重试 | 原生结果、语言选择、重试 | 原生结果、语言选择、重试 |
@@ -60,7 +61,7 @@
 ## 源码与界面索引
 
 - TXT：[共享分章与选择接口](../core/src/txt/mod.rs)、[桌面导入界面](../desktop/src/ui/txt_import.rs)、[Android 导入界面](../android/app/src/main/java/com/epub/reader/ui/library/TxtImportDialog.kt)、[iOS 导入与校正](../ios/Reader/TxtImport.swift)。
-- 字体与朗读：[字体说明](FONTS.md)、[Android 设置](../android/app/src/main/java/com/epub/reader/ui/reader/ReaderSettingsSheet.kt)、[桌面朗读](../desktop/src/ui/tts.rs)、[Android 朗读](../android/app/src/main/java/com/epub/reader/tts/TtsManager.kt)、[iOS 语音选择](../ios/Reader/ReadingSpeechPanel.swift)。
+- 字体与朗读：[字体说明](FONTS.md)、[Android 设置](../android/app/src/main/java/com/epub/reader/ui/reader/ReaderSettingsSheet.kt)、[桌面朗读](../desktop/src/ui/tts.rs)（Android 朗读代码已移除）、[iOS 语音选择](../ios/Reader/ReadingSpeechPanel.swift)。
 - 查词／翻译：[桌面选区操作](../desktop/src/ui/reader_block.rs)、[Android 查询弹窗](../android/app/src/main/java/com/epub/reader/ui/reader/SelectionDialogs.kt)、[iOS 阅读工具](../ios/Reader/ReadingTools.swift)。
 - 局域网：[桌面连接界面](../desktop/src/ui/sharing.rs)、[Android 设备发现](../android/app/src/main/java/com/epub/reader/viewmodel/PeerDiscovery.kt)、[Android 配对与重连](../android/app/src/main/java/com/epub/reader/viewmodel/NearbySync.kt)、[iOS 发现与配对入口](../ios/Reader/NearbySync.swift)。
 - 导出与贡献：[桌面导出选项](../desktop/src/ui/export_dialog.rs)、[共享重建导出](../core/src/export.rs)、[Android 桥接](../android-bridge/src/lib.rs)、[iOS 桥接](../ios-bridge/src/lib.rs)、[桌面样本贡献](../desktop/src/ui/csc_contribute.rs)、[Android 样本贡献](../android/app/src/main/java/com/epub/reader/util/GitHubContributor.kt)。

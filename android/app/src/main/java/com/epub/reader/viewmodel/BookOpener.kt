@@ -121,14 +121,19 @@ internal class BookOpener(
         )
         currentCoroutineContext().ensureActive()
         RustBridge.recordBookOpened(dataDir, path)
-        if (entry.lastChapterTitle != initial.title || entry.title.isBlank()) {
+        val titleChanged = entry.lastChapterTitle != initial.title || entry.title.isBlank()
+        if (titleChanged) {
             library.registerBook(book.title, path, index, initial.title)
         }
-        runCatching {
-            val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"backfill\"}") ?: "{}")
+        val backfilled = runCatching {
+            val request = org.json.JSONObject()
+                .put("action", "backfill")
+                .put("ids", org.json.JSONArray().put(entry.id))
+                .toString()
+            val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, request) ?: "{}")
             if (reply.optBoolean("ok")) reply.optJSONObject("result")?.optInt("updated", 0) ?: 0 else 0
-        }
-        library.reload()
+        }.getOrDefault(0) > 0
+        if (titleChanged || backfilled) library.reload()
         return OpenedBook(
             book, entry, position, metadata.reviewChapterIndices.toSet(),
             metadata.chapterReviews.associate { it.main to it.review },

@@ -658,8 +658,7 @@ fn decode_fragment(value: &str) -> Option<String> {
 /// normalises whitespace, while keeping the remaining name intact.
 pub fn clean_author_name(raw: &str) -> String {
     let mut name = raw.trim();
-    loop {
-        let Some(first) = name.chars().next() else { break };
+    while let Some(first) = name.chars().next() {
         let close = match first {
             '[' => ']',
             '(' => ')',

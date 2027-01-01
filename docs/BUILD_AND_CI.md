@@ -234,7 +234,7 @@ then installs NDK 26.1.10909125. The setup action v3 defaults to the obsolete
 With SDK configured, run from `android/`:
 
 ```sh
-./gradlew :pagecurl:testDebugUnitTest :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild
+./gradlew :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild
 ./gradlew :app:assembleRelease
 ```
 
@@ -249,7 +249,7 @@ directory in the instrumentation APK. The mobile runner copies the same file
 into its isolated iOS installation.
 
 Keep pagination, position restoration and shortcut tests in the normal Rust
-and Android test runs. Android's `:pagecurl:testDebugUnitTest` covers a position
+and Android test runs. Android runs unit tests and release lint (the former page-curl module was removed in LeanShelf).
 restored before the first layout, which can happen when closing the overlay.
 Running only the app module's tests misses that regression.
 

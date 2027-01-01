@@ -1,123 +1,61 @@
-# 贡献指南 / Contributing
+# 贡献指南 / Contributing (LeanShelf)
 
 [简体中文](#简体中文) · [English](#english)
 
 ## 简体中文
 
-欢迎提交 Bug 报告、文档修订和功能改动。项目包含共享 Rust 核心，以及桌面、Android、iOS / iPadOS 三类客户端；共享数据结构或协议变化需要同时检查受影响的桥接与各客户端。
+本仓库是 **LeanShelf**（Android 端衍生作品，上游为 [RustEpubReader](https://github.com/zhongbai2333/RustEpubReader)）。LeanShelf 自身的缺陷、功能建议请提交到 **本仓库 Issue**：
+`https://github.com/SHERfourteen/LeanShelf/issues`
+（不要为 LeanShelf 特有的界面或分类问题去上游提 Issue；如果是共享 Rust 核心的上游通用 bug，也欢迎同时向上游反馈并注明来源。）
 
-### 提交 Issue
+提交前请脱敏日志与截图（遮盖令牌、配对码与私人路径），涉及崩溃/安装问题时注明 LeanShelf 版本号、Android 版本、APK 来源 Release 标签与 CPU ABI。
 
-先搜索已有 Issue，再使用 [Issue 表单](https://github.com/zhongbai2333/RustEpubReader/issues/new/choose)。请提供：
+### 提交前本地必跑检查（与 CI 一致）
 
-- 问题类型、程序版本、受影响的平台与系统版本。
-- 尽可能短的复现步骤、期望结果和实际结果。
-- 设备型号或 CPU 架构，以及 Release 下载、源码构建等安装方式。
-- iOS / iPadOS 问题注明真机或模拟器；构建问题补充 Xcode 版本。Android 问题补充 Android 版本及设备架构。
-- 有必要时提供脱敏日志、截图或可公开复现的 EPUB。不要附上访问令牌、签名文件或完整私有书籍。
+1. **版本与词条一致性**
+   ```bash
+   python3 scripts/bump-version.py --check
+   python3 scripts/check-i18n.py
+   python3 scripts/check-font-catalog.py
+   ```
+   新增 UI 文案必须同时添加键到 `core/src/i18n/en.json` 和 `zh_cn.json`，并在代码中通过 `I18n.t("...")` 直接引用；不要改 `LICENSE` 或删减 `NOTICE` 中的上游署名与第三方许可。
 
-### 开发环境
+2. **Rust 格式、静态检查与测试**
+   ```bash
+   cargo fmt --all -- --check
+   cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+   cargo test --locked -p reader_core --all-features --lib
+   ```
+   （完整 CI 还会运行 `cargo test --locked --workspace --all-features`，合并共享数据结构或规则语法变更时请在本地一并跑全量测试。）
 
-Rust workspace 包含 `reader_core`、`rust_epub_reader`、`android-bridge` 和 `reader_ios`。采用 Rust stable，依赖版本由根目录 `Cargo.lock` 锁定。`vendor/epaint` 是已修订的本地依赖，提交相关改动时须保留许可证。
+3. **Android 检查**（在 `android/` 目录下）
+   ```bash
+   ./gradlew :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild --stacktrace
+   ./gradlew :app:assembleRelease
+   ```
+   - 默认 `applicationId` 已经是 `com.leanshelf.reader`，**不要**再靠 `-PREADER_DIAGNOSTIC_APPLICATION_ID` 去改正式包名；该参数仅允许压测/仪器测试脚本指定 `local.reader.*` 隔离 ID。
+   - 新增/修改源文件若基于上游代码，请保留或添加文件头声明：`// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements`。
 
-桌面需要对应系统的 C/C++ 工具链；Linux 系统依赖见 [构建与 CI](docs/BUILD_AND_CI.md)。移动端构建需要 Python 3。Android 使用 JDK 21、SDK 35、Build Tools 36.0.0、NDK 26.1.10909125 和 `cargo-ndk`。iOS 本地构建需要 Apple Silicon Mac、完整 Xcode 26 或更新版本，以及 Rust iOS 目标；最低部署版本是 iOS 17。
+### 版本与 Release 发布
 
-各平台的功能、数据格式和测试入口见[文档索引](docs/README.md)。详细构建步骤见 [README](README.md)、[iOS 说明](ios/README.md)和[构建与 CI](docs/BUILD_AND_CI.md)。不要提交设备本地书库、SDK 路径、账号凭据、签名密钥或 Xcode 用户状态。
+1. 用 `python3 scripts/bump-version.py minor`（或 `major` / `patch` / 显式 `X.Y.Z`）统一升级 Cargo、Android `gradle.properties` 与 Xcode 工程版本号，提交到 `main`。
+2. 确保该提交在 GitHub Actions 上 **CI 工作流全部通过（绿色）**，且本地已用发布包（或由 CI 构建的正式包）在设备/模拟器验证过。
+3. 创建与版本严格一致的标签 `vX.Y.Z`（先本地运行 `python3 scripts/bump-version.py --check --tag vX.Y.Z` 验证）并推送标签。
+4. `release.yml` 会自动完成版本校验、使用 GitHub Secrets 中的正式签名密钥构建 APK、强制检查非 debug 签名，并发布带 `SHA256SUMS.txt` 与 `SIGNING-CERT.txt` 的 `LeanShelf vX.Y.Z` GitHub Release。**不要手工上传未校验的本地 APK 替代 CI 产物。**
 
-### 本地检查
+签名密钥库由维护者离线保管（本机备份在仓库目录之外），绝不提交进 Git 仓库；若密钥遗失需更换签名，必须在新 Release 说明中明确提示老用户签名不兼容与数据备份步骤。
 
-从仓库根目录运行：
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-features
-python3 scripts/check-i18n.py
-python3 scripts/test-i18n.py
-python3 scripts/check-font-catalog.py
-git status --short
-git diff --check
-git diff --cached --check
-```
-
-Android 改动还需运行：
-
-```sh
-cd android
-./gradlew :pagecurl:testDebugUnitTest :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild
-./gradlew :app:assembleRelease
-```
-
-`-x cargoBuild` 只用于不需要重新打包原生库的检查，不代表 Rust JNI 已构建。修改桥接或共享核心后，打包验证必须重新编译原生库。
-
-在 macOS 上修改 iOS 时，还需运行相关原生检查。脚本使用当前选中的 Xcode，可用 `DEVELOPER_DIR` 指定其他版本。
-
-```sh
-ios/scripts/check-layout.sh
-ios/scripts/check-oauth.sh
-ios/scripts/check-appearance.sh
-ios/scripts/check-reading-mode.sh
-ios/scripts/check-speech.sh
-ios/scripts/check-contents.sh
-ios/scripts/check-i18n.sh
-```
-
-首次构建前运行 `python3 ios/scripts/prepare-onnxruntime.py`，然后构建 `ReaderPreview` 模拟器应用。涉及真机、签名、Keychain、相机、局域网或生命周期的改动，请说明实际测试的设备和场景；宿主检查或模拟器构建不能替代这些验收。
-
-### 提交 PR
-
-1. 保持改动范围清晰，补充能验证行为的测试；共享协议变化说明迁移和兼容性。
-2. 更新受影响的文档。修改根 README 时同步维护中英文版本；翻译文案以 `core/src/i18n` 为准。
-3. 使用 PR 模板，说明问题、变更后行为、影响平台、验证结果及未运行的检查。选择已有标题分类：`[BUG]`、`[Feature]`、`[Doc]` 或 `[Update]`。
-4. 不把“构建通过”写成“真机验收通过”。需要跨设备验证时，写明发送端、接收端及结果。
-
-维护者可用 `run-build` 标签触发桌面、Android 和 iOS 构建。PR / 普通 CI 使用开发签名；发布密钥只用于受控的发布流程。iOS CI 提供模拟器应用、未签名真机归档和[未签名 IPA](ios/UNSIGNED_IPA.md)。真机安装前需自行签名。贡献按项目的 [Apache-2.0 许可证](LICENSE)提交。
+---
 
 ## English
 
-The project has a shared Rust core and desktop, Android, and iOS/iPadOS clients. Check every affected bridge and client when changing shared data or protocols.
+LeanShelf is an Android-focused derivative of RustEpubReader. Please file LeanShelf issues at **`https://github.com/SHERfourteen/LeanShelf/issues`** rather than upstream's issue tracker.
 
-Search existing issues before opening the [issue form](https://github.com/zhongbai2333/RustEpubReader/issues/new/choose). Include the application version, platform, OS version, device/CPU architecture, installation method, minimal reproduction steps, and expected versus actual behavior. For iOS, distinguish a physical device from a simulator and include Xcode versions for build failures. Share sanitized logs and redistributable samples, without credentials, signing files, or private books.
+Before opening a PR or pushing to `main`, run the same checks CI runs:
+- `python3 scripts/bump-version.py --check` and `python3 scripts/check-i18n.py` (add new string keys to both `core/src/i18n/en.json` and `zh_cn.json`)
+- `cargo fmt --all -- --check`
+- `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`
+- `cargo test --locked -p reader_core --all-features --lib` (CI also runs full `--workspace` tests)
+- In `android/`: `./gradlew :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild` and `./gradlew :app:assembleRelease`.
 
-See the [documentation index](docs/README.md) for the platform and storage guides. Use Rust stable and the root lockfile. Desktop needs the platform C/C++ toolchain and Linux system libraries. Mobile builds require Python 3. Android uses JDK 21, SDK 35, Build Tools 36.0.0, NDK 26.1.10909125, and cargo-ndk. Local iOS builds require an Apple Silicon Mac, full Xcode 26 or newer, and Rust iOS targets; the minimum deployment target is iOS 17. See [README](README.en.md), [iOS notes](ios/README.md), and [build/CI documentation](docs/BUILD_AND_CI.md).
-
-From the repository root, run:
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-features
-python3 scripts/check-i18n.py
-python3 scripts/test-i18n.py
-python3 scripts/check-font-catalog.py
-git status --short
-git diff --check
-git diff --cached --check
-```
-
-For Android, run from `android/`:
-
-```sh
-./gradlew :pagecurl:testDebugUnitTest :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild
-./gradlew :app:assembleRelease
-```
-
-Skipping `cargoBuild` applies only to JVM tests/lint. APK validation after Rust changes must use freshly compiled JNI libraries.
-
-The iOS host checks use the selected Xcode. Set `DEVELOPER_DIR` to override it.
-
-```sh
-ios/scripts/check-layout.sh
-ios/scripts/check-oauth.sh
-ios/scripts/check-appearance.sh
-ios/scripts/check-reading-mode.sh
-ios/scripts/check-speech.sh
-ios/scripts/check-contents.sh
-ios/scripts/check-i18n.sh
-```
-
-Before the first build, run `python3 ios/scripts/prepare-onnxruntime.py`, then build the ReaderPreview simulator app. Report physical-device, signing, Keychain, camera, LAN, and lifecycle checks separately from host tests and simulator builds.
-
-Keep PRs focused. Use the template to describe the problem, resulting behavior, affected platforms, commands run, results, and untested cases. Maintain both root README languages and shared translation catalogs in `core/src/i18n`. Preserve licenses in vendored code; omit local runtime data, SDK paths, credentials, signing material, and Xcode user state. The existing title categories are `[BUG]`, `[Feature]`, `[Doc]`, and `[Update]`.
-
-Maintainers can apply `run-build` for all three platform builds. PR/ordinary CI artifacts use development signing; release signing credentials belong only in controlled release builds. iOS CI produces a simulator app, an unsigned device archive and an [unsigned IPA](ios/UNSIGNED_IPA.md). Sign the IPA before installing on a device. Contributions are made under [Apache-2.0](LICENSE).
+Default `applicationId` is `com.leanshelf.reader` (no `-P` flag needed). Keep `LICENSE` intact and retain upstream attribution and `NOTICE` (bundled in APK assets and shown in About). Releases are produced by GitHub Actions from tags `vX.Y.Z` created with `scripts/bump-version.py` after CI is green, signed with a non-debug release key from Actions Secrets.

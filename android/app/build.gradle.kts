@@ -15,7 +15,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = project.findProperty("READER_DIAGNOSTIC_APPLICATION_ID") as String? ?: "com.zhongbai233.epub.reader"
+        // Plain assembleRelease reproducibly builds the LeanShelf package ID; diagnostic override is only for benchmark scripts.
+        applicationId = project.findProperty("READER_DIAGNOSTIC_APPLICATION_ID") as String? ?: "com.leanshelf.reader"
         testInstrumentationRunner = "com.zhongbai233.epub.reader.ui.reader.IllustrationInstrumentation"
         minSdk = 26
         targetSdk = 35
@@ -241,6 +242,16 @@ val readerCatalogs by tasks.registering(Sync::class) {
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/readerCatalogs").get().asFile)
 tasks.named("preBuild") {dependsOn(readerCatalogs)}
+
+// Bundle root LICENSE and NOTICE (including third-party notices) inside APK assets
+// so binary-only APK distributions satisfy Apache-2.0 §4(d) and license terms.
+val leanShelfLegal by tasks.registering(Sync::class) {
+    from(rootProject.file("../LICENSE")) { into("legal") }
+    from(rootProject.file("../NOTICE")) { into("legal") }
+    into(layout.buildDirectory.dir("generated/leanShelfLegal"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/leanShelfLegal").get().asFile)
+tasks.named("preBuild") { dependsOn(leanShelfLegal) }
 
 val validateReaderTranslations by tasks.registering(Exec::class) {
     val repo = rootProject.projectDir.parentFile
