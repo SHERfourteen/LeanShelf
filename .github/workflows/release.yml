@@ -35,8 +35,8 @@ jobs:
         needs: verify-version
         uses: ./.github/workflows/android-build.yml
         with:
-            ref: ${{ env.RELEASE_TAG }}
-            version: ${{ env.RELEASE_TAG }}
+            ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+            version: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
             artifact-prefix: release-android
             require-signing: true
         secrets: inherit
