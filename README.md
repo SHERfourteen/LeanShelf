@@ -77,7 +77,7 @@ cd android
 ./gradlew.bat :app:testDebugUnitTest :app:lintVitalRelease -x cargoBuild --stacktrace
 ```
 
-本仓库聚焦 Android 与共享 Rust 核心：CI 覆盖 Rust fmt/clippy/测试与脚本自测、Windows 核心回归、Android 单测/lint 与 Android APK 构建；iOS 未纳入本仓库发布矩阵。发版使用 `python3 scripts/bump-version.py` 升级版本（各端版本字段保持一致），打 `vX.Y.Z` 标签推送后由 `release.yml` 完成校验、正式签名构建与 GitHub Release 发布。详见 [贡献指南](CONTRIBUTING.md)。
+本仓库聚焦 Android 与共享 Rust 核心：CI 固定运行 4 个核心 job（`rust-checks`：在 Ubuntu 上对全 workspace 含桌面代码跑 fmt/clippy/测试与脚本自测；`windows-core-safety`：Windows 核心回归；`android-gradle-check`：Android 单测/lint；`build-android`：Android APK 构建），不再额外打包不发布的桌面/iOS 安装包，避免无关 runner 队列偶发阻塞核心 CI。发版使用 `python3 scripts/bump-version.py` 升级版本（各端版本字段保持一致），打 `vX.Y.Z` 标签推送后由 `release.yml` 完成校验、正式签名构建与 GitHub Release 发布。详见 [贡献指南](CONTRIBUTING.md)。
 
 ## 性能测试口径说明
 
