@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! EPUB parser module containing sub-parsers for HTML, images, and other aspects.
 mod html;
 mod image;
@@ -161,6 +162,13 @@ pub struct EpubBook {
     pub review_chapter_indices: HashSet<usize>,
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct AuthorMeta {
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct EpubMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,6 +193,13 @@ pub struct EpubMetadata {
     pub contributor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapter_count: Option<usize>,
+    /// All creators in document order, with their primary `opf:role` code
+    /// (defaults to `aut` when the publication omits a role).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<AuthorMeta>,
+    /// All `dc:subject` values in document order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subjects: Vec<String>,
 }
 
 impl EpubBook {
@@ -497,10 +512,20 @@ impl EpubBook {
             .ok()?;
         let metadata = epub.metadata();
         let title = metadata.title().map(|item| item.value().to_string());
-        let author = metadata
+        let authors: Vec<AuthorMeta> = metadata
             .creators()
-            .next()
-            .map(|item| item.value().to_string());
+            .filter_map(|item| {
+                let name = clean_author_name(item.value());
+                (!name.is_empty()).then(|| AuthorMeta {
+                    name,
+                    role: item
+                        .main_role()
+                        .map(|role| role.code().to_string())
+                        .unwrap_or_else(|| "aut".to_string()),
+                })
+            })
+            .collect();
+        let author = authors.first().map(|item| item.name.clone());
         let publisher = metadata
             .publishers()
             .next()
@@ -511,20 +536,30 @@ impl EpubBook {
             .contributors()
             .next()
             .map(|item| item.value().to_string());
+        let subjects: Vec<String> = metadata
+            .tags()
+            .map(|item| item.value().trim().to_string())
+            .filter(|item| !item.is_empty())
+            .collect();
+        let subject = subjects.first().cloned();
+        let language = metadata.language().map(|item| item.value().to_string());
+        let date = metadata.published().map(|item| item.to_string());
         let chapter_count = Some(epub.spine().len());
 
         Some(EpubMetadata {
             title,
             author,
             publisher,
-            language: None,
+            language,
             identifier,
             description,
-            subject: None,
-            date: None,
+            subject,
+            date,
             rights: None,
             contributor,
             chapter_count,
+            authors,
+            subjects,
         })
     }
 }
@@ -619,6 +654,30 @@ fn decode_fragment(value: &str) -> Option<String> {
     String::from_utf8(output).ok()
 }
 
+/// Strips leading role/nationality markers such as `[中]` or `（美）` and
+/// normalises whitespace, while keeping the remaining name intact.
+pub fn clean_author_name(raw: &str) -> String {
+    let mut name = raw.trim();
+    loop {
+        let Some(first) = name.chars().next() else { break };
+        let close = match first {
+            '[' => ']',
+            '(' => ')',
+            '（' => '）',
+            '【' => '】',
+            '〔' => '〕',
+            _ => break,
+        };
+        let Some(end) = name.find(close) else { break };
+        // Only strip short markers, never a bracket that wraps the whole name.
+        if end > 16 || end + close.len_utf8() >= name.len() {
+            break;
+        }
+        name = name[end + close.len_utf8()..].trim_start();
+    }
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -652,5 +711,85 @@ mod tests {
         assert_eq!(index.find("other/ch.xhtml"), None);
         assert_eq!(index.find("chapter12.xhtml"), None);
         assert_eq!(index.find(""), None);
+    }
+
+    #[test]
+    fn clean_author_name_strips_nationality_markers() {
+        assert_eq!(clean_author_name("[中] 张三"), "张三");
+        assert_eq!(clean_author_name("（美）John Doe"), "John Doe");
+        assert_eq!(clean_author_name("(英) 简·奥斯汀"), "简·奥斯汀");
+        assert_eq!(clean_author_name("  [日]  （笔名）  村上春树 "), "村上春树");
+        assert_eq!(clean_author_name("张三"), "张三");
+        assert_eq!(clean_author_name("  "), "");
+    }
+
+    fn write_meta_epub(path: &Path) {
+        use std::io::Write;
+        let file = std::fs::File::create(path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let deflated = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("mimetype", stored).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("META-INF/container.xml", deflated).unwrap();
+        zip.write_all(
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"#,
+        )
+        .unwrap();
+        zip.start_file("OEBPS/content.opf", deflated).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+    <dc:identifier id="id">urn:uuid:test-meta-0001</dc:identifier>
+    <dc:title>元数据测试</dc:title>
+    <dc:creator opf:role="aut">[中] 张三</dc:creator>
+    <dc:creator opf:role="trl">李四</dc:creator>
+    <dc:subject>科幻</dc:subject>
+    <dc:subject>奇幻</dc:subject>
+    <dc:publisher>测试出版社</dc:publisher>
+    <dc:language>zh-CN</dc:language>
+    <dc:date>2020-05-01</dc:date>
+  </metadata>
+  <manifest>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="ch1"/></spine>
+</package>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", deflated).unwrap();
+        zip.write_all(
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c1</title></head><body><p>hello</p></body></html>"#,
+        )
+        .unwrap();
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn read_metadata_collects_all_creators_roles_and_subjects() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("meta.epub");
+        write_meta_epub(&path);
+        let meta = EpubBook::read_metadata(&path).expect("metadata");
+        assert_eq!(meta.title.as_deref(), Some("元数据测试"));
+        assert_eq!(meta.authors.len(), 2, "all creators are collected");
+        assert_eq!(meta.authors[0].name, "张三");
+        assert_eq!(meta.authors[0].role, "aut");
+        assert_eq!(meta.authors[1].name, "李四");
+        assert_eq!(meta.authors[1].role, "trl");
+        assert_eq!(meta.author.as_deref(), Some("张三"));
+        assert_eq!(meta.subjects, vec!["科幻".to_string(), "奇幻".to_string()]);
+        assert_eq!(meta.subject.as_deref(), Some("科幻"));
+        assert_eq!(meta.publisher.as_deref(), Some("测试出版社"));
+        assert_eq!(meta.language.as_deref(), Some("zh-CN"));
+        assert!(meta.date.as_deref().is_some_and(|d| d.starts_with("2020")));
     }
 }

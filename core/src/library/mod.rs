@@ -1,8 +1,10 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! Library management, book cataloging, and metadata parsing.
 pub mod access;
 pub mod archive;
 pub mod categories;
 pub mod covers;
+pub mod taxonomy;
 mod types;
 pub use types::*;
 
@@ -69,6 +71,15 @@ pub struct Library {
     pub books: Vec<BookEntry>,
     #[serde(default)]
     pub classification: categories::Classification,
+    /// Global author registry referenced by `BookEntry::authors`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<Author>,
+    /// Global tag registry referenced by `BookEntry::tags`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<Tag>,
+    /// Smart shelves: saved rules evaluated against `books`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shelves: Vec<Shelf>,
     /// O(1) lookup: path → index in `books`. Rebuilt on load/mutation.
     #[serde(skip)]
     path_index: HashMap<String, usize>,
@@ -356,6 +367,7 @@ impl Library {
                 last_char_offset: 0,
                 last_chapter_title: chapter_title,
                 last_opened: 0,
+                ..Default::default()
             }
         };
         self.write_book_config(data_dir, &entry)?;
@@ -402,6 +414,7 @@ impl Library {
             last_char_offset: 0,
             last_chapter_title: None,
             last_opened: 0,
+            ..Default::default()
         };
         let mut config = BookConfig {
             created_at: now_secs(),
@@ -622,6 +635,7 @@ impl Library {
                     last_char_offset: 0,
                     last_chapter_title: None,
                     last_opened: 0,
+                    ..Default::default()
                 };
                 next.books.push(entry.clone());
                 next.write_book_config(data_dir, &entry)?;
@@ -1093,6 +1107,7 @@ mod tests {
             last_char_offset: 0,
             last_chapter_title: None,
             last_opened: 0,
+            ..Default::default()
         }
     }
     #[test]

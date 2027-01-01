@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! Essential types and data structures used by the library management.
 use serde::{Deserialize, Serialize};
 
@@ -79,7 +80,72 @@ pub struct ReadingSession {
 
 // ── Core types ──
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+// ── Library taxonomy (authors / tags / smart shelves) ──
+
+/// Where a tag assignment on a book came from. Manual tags always win.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TagSource {
+    #[default]
+    Manual,
+    EpubSubject,
+    Folder,
+    Ai,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingStatus {
+    #[default]
+    Unread,
+    Reading,
+    Finished,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AuthorRef {
+    pub id: String,
+    #[serde(default)]
+    pub role: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TagRef {
+    pub id: String,
+    #[serde(default)]
+    pub source: TagSource,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Author {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub sort_key: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Tag {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+}
+
+/// Smart shelf: a saved rule such as `tag=科幻 AND status=在读`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Shelf {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub rule_json: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct BookEntry {
     #[serde(default)]
     pub id: String,
@@ -94,6 +160,20 @@ pub struct BookEntry {
     pub last_chapter_title: Option<String>,
     #[serde(deserialize_with = "deserialize_last_opened")]
     pub last_opened: u64,
+    /// Multi-author with roles (role code: aut / trl / edt / ill ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<AuthorRef>,
+    /// Multi-tag (many-to-many) with provenance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TagRef>,
+    #[serde(default)]
+    pub status: ReadingStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pub_year: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

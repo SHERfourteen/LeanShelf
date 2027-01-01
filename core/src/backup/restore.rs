@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 use super::*;
 use crate::library::{
     archive::{ArchiveStore, ArchivedBook, BookState},
@@ -15,6 +16,7 @@ fn entry(config: &BookConfig) -> BookEntry {
         last_char_offset: config.last_char_offset,
         last_chapter_title: config.last_chapter_title.clone(),
         last_opened: config.last_opened,
+        ..Default::default()
     }
 }
 fn merge_config(current: BookConfig, incoming: &BookConfig) -> Result<BookConfig, String> {

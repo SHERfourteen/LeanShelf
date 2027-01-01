@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! Logic for exporting books, annotations, and reading data.
 use crate::library::BookConfig;
 
@@ -160,6 +161,7 @@ mod filename_tests {
             last_char_offset: 0,
             last_chapter_title: None,
             last_opened: 0,
+            ..Default::default()
         };
         let paths = export_originals(&[entry.clone(), entry], &dir).unwrap();
         assert_eq!(
