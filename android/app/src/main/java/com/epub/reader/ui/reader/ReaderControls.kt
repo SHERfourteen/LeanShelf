@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.reader
 
 import android.app.Activity
@@ -130,26 +131,6 @@ internal fun BoxScope.ReaderToolbars(
             returnExpanded = false
         }
     }
-    // 顶部控制栏 — 覆盖层 + 动画
-    AnimatedVisibility(
-        visible = showControls,
-        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(140)),
-        modifier = Modifier.align(Alignment.TopCenter),
-    ) {
-        ReaderTopBar(
-            title = book.title,
-            chapterTitle = chapter?.title,
-            currentChapter = currentChapter,
-            totalChapters = book.chapters.size,
-
-            isBookmarked = annotations.bookmarked(currentChapter),
-            onNavigateBack = menu.back,
-
-            onToggleBookmark = { annotations.toggleBookmark(currentChapter) },
-        )
-    }
-
     // TTS 控制栏
     AnimatedVisibility(
         visible = showTtsBar,
@@ -174,41 +155,32 @@ internal fun BoxScope.ReaderToolbars(
         )
     }
 
-    // 底部控制栏 — 覆盖层 + 动画
+    // Bottom horizontal semi-transparent floating panel (shown on a single tap on the page)
     AnimatedVisibility(
         visible = showControls,
-        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+        enter = fadeIn(tween(150, easing = FastOutSlowInEasing)) + slideInVertically(tween(200)) { it / 2 },
         exit = fadeOut(tween(140)),
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier.align(Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+            .padding(horizontal = 20.dp)
+            .padding(bottom = if (showTtsBar) ttsBarHeight + 16.dp else 24.dp),
     ) {
-        ReaderBottomBar(
-            bottomInset = if (showTtsBar) ttsBarHeight + 104.dp else 0.dp,
+        ReaderBottomPanel(
             progressLabel = "${currentChapter + 1} / ${book.chapters.size} · ${(chapterProgress.coerceIn(0f, 1f) * 100).toInt()}%",
-            showProgress = !settings.showImmersiveStatus && returnPoint == null,
+            readerNight = settings.readingDark,
+            onToggleDayNight = settings::toggleReaderDayNight,
+            onToggleToc = menu.toc,
+            onShowAnnotations = { annotations.panelVisible = true },
+            onToggleTts = { speech.play() },
+            onFloating = { menu.floating(publication.snapshot()) },
+            onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
+            onToggleSearch = menu.search,
+            onShowStatistics = menu.statistics,
+            onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
+            onSyncProgress = menu.sync, syncingProgress = syncingProgress,
+            onClosePanel = { controls.visible = false },
         )
     }
-    // Keep the bottom-right menu button available while the bars are hidden:
-    // one tap opens the floating menu directly (no need to reveal the bars first).
-    ReaderMenuButton(
-        menuOpen = controls.menuOpen,
-        buttonVisible = showControls,
-        onMenuOpenChange = { controls.menuOpen = it; if (it) controls.visible = true },
-        modifier = Modifier.align(Alignment.BottomEnd)
-            .padding(bottom = if (showTtsBar) ttsBarHeight + 104.dp else 0.dp)
-            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-            .padding(end = 16.dp, bottom = 16.dp),
-        readerNight = settings.readingDark,
-        onToggleDayNight = settings::toggleReaderDayNight,
-        onToggleToc = menu.toc,
-        onShowAnnotations = { annotations.panelVisible = true },
-        onToggleTts = { speech.play() },
-        onFloating = { menu.floating(publication.snapshot()) },
-        onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
-        onToggleSearch = menu.search,
-        onShowStatistics = menu.statistics,
-        onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
-        onSyncProgress = menu.sync, syncingProgress = syncingProgress,
-    )
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),
         enter = fadeIn(tween(180)), exit = fadeOut(tween(140)),
         modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
