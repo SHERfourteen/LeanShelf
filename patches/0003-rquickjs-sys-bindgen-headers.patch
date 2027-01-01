@@ -1,0 +1,29 @@
+diff --git a/build.rs b/build.rs
+index bcf46cf..cfbb331 100644
+--- a/build.rs
++++ b/build.rs
+@@ -318,6 +318,24 @@ where
+     let mut cflags = vec![format!("--target={}", target)];
+     cflags.append(&mut add_cflags);
+ 
++    // Local patch: make libclang find its resource headers (stdbool.h, stdarg.h, ...)
++    // when cross-compiling to Android on Windows. Derived from LIBCLANG_PATH (the
++    // directory containing libclang.dll), e.g. <llvm>/lib/clang/23/include.
++    if let Ok(lp) = env::var("LIBCLANG_PATH") {
++        if let Some(root) = Path::new(&lp).parent() {
++            let base = root.join("lib").join("clang");
++            if let Ok(entries) = fs::read_dir(&base) {
++                for e in entries.flatten() {
++                    let inc = e.path().join("include");
++                    if inc.is_dir() {
++                        cflags.push(format!("-isystem{}", inc.display()));
++                        break;
++                    }
++                }
++            }
++        }
++    }
++
+     //format!("-I{}", out_dir.parent().display()),
+ 
+     for (name, value) in defines {

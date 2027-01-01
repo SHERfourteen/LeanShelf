@@ -1,3 +1,4 @@
+# Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 [workspace]
 members = ["core", "desktop", "android-bridge", "ios-bridge"]
 resolver = "2"
@@ -5,6 +6,7 @@ resolver = "2"
 [patch.crates-io]
 # Keep egui 0.31's public API while fixing Unicode line breaking in its renderer.
 epaint = { path = "vendor/epaint" }
+rquickjs-sys = { path = "vendor/rquickjs-sys" }
 
 # App version: use python3 scripts/bump-version.py to update all platforms.
 [workspace.package]
