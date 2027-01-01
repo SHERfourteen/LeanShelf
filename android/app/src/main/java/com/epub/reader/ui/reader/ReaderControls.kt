@@ -182,24 +182,32 @@ internal fun BoxScope.ReaderToolbars(
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         ReaderBottomBar(
-            menuOpen = controls.menuOpen,
             bottomInset = if (showTtsBar) ttsBarHeight + 104.dp else 0.dp,
-            onMenuOpenChange = { controls.menuOpen = it; if (it) controls.visible = true },
             progressLabel = "${currentChapter + 1} / ${book.chapters.size} · ${(chapterProgress.coerceIn(0f, 1f) * 100).toInt()}%",
             showProgress = !settings.showImmersiveStatus && returnPoint == null,
-            readerNight = settings.readingDark,
-            onToggleDayNight = settings::toggleReaderDayNight,
-            onToggleToc = menu.toc,
-            onShowAnnotations = { annotations.panelVisible = true },
-            onToggleTts = { speech.play() },
-            onFloating = { menu.floating(publication.snapshot()) },
-            onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
-            onToggleSearch = menu.search,
-            onShowStatistics = menu.statistics,
-            onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
-            onSyncProgress = menu.sync, syncingProgress = syncingProgress,
         )
     }
+    // Keep the bottom-right menu button available while the bars are hidden:
+    // one tap opens the floating menu directly (no need to reveal the bars first).
+    ReaderMenuButton(
+        menuOpen = controls.menuOpen,
+        onMenuOpenChange = { controls.menuOpen = it; if (it) controls.visible = true },
+        modifier = Modifier.align(Alignment.BottomEnd)
+            .padding(bottom = if (showTtsBar) ttsBarHeight + 104.dp else 0.dp)
+            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+            .padding(end = 16.dp, bottom = 16.dp),
+        readerNight = settings.readingDark,
+        onToggleDayNight = settings::toggleReaderDayNight,
+        onToggleToc = menu.toc,
+        onShowAnnotations = { annotations.panelVisible = true },
+        onToggleTts = { speech.play() },
+        onFloating = { menu.floating(publication.snapshot()) },
+        onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
+        onToggleSearch = menu.search,
+        onShowStatistics = menu.statistics,
+        onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
+        onSyncProgress = menu.sync, syncingProgress = syncingProgress,
+    )
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),
         enter = fadeIn(tween(180)), exit = fadeOut(tween(140)),
         modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)

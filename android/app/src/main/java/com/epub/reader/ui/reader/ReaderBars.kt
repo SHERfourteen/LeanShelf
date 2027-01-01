@@ -86,11 +86,24 @@ private fun ReaderCircleButton(icon: ImageVector, label: String, active: Boolean
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun ReaderBottomBar(
-    menuOpen: Boolean,
-    bottomInset: Dp = 0.dp,
-    onMenuOpenChange: (Boolean) -> Unit,
     progressLabel: String,
     showProgress: Boolean = true,
+    bottomInset: Dp = 0.dp,
+) {
+    Row(Modifier.fillMaxWidth().padding(bottom = bottomInset).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (showProgress) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
+            Text(progressLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+        } else { Spacer(Modifier.width(1.dp)) }
+    }
+}
+
+/** Bottom-right floating menu button; stays available while the bars are hidden so one tap opens the menu. */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun ReaderMenuButton(
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     readerNight: Boolean,
     onToggleDayNight: () -> Unit,
     onToggleToc: () -> Unit,
@@ -108,34 +121,29 @@ internal fun ReaderBottomBar(
     val screen = LocalConfiguration.current
     val menuWidth = (screen.screenWidthDp - 32).coerceAtMost(300).coerceAtLeast(120).dp
     val menuHeight = (screen.screenHeightDp - 48).coerceAtLeast(200).dp
-    Row(Modifier.fillMaxWidth().padding(bottom = bottomInset).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (showProgress) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
-            Text(progressLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-        } else { Spacer(Modifier.width(1.dp)) }
-        Box {
-            ReaderCircleButton(Icons.Default.MoreHoriz, I18n.t("reader.menu"), action = { more=false; onMenuOpenChange(!menuOpen) })
-            ReaderQuickMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) },
-                modifier = Modifier.width(menuWidth).heightIn(max = menuHeight)) {
-                fun choose(action: () -> Unit) { onMenuOpenChange(false); action() }
-                if(more) {
-                    ReaderMenuRow(Icons.AutoMirrored.Filled.ArrowBack,I18n.t("settings.back")) {more=false}
-                    HorizontalDivider(Modifier.padding(horizontal=16.dp,vertical=4.dp))
-                    ReaderMenuRow(Icons.Default.Sync, I18n.t(if(syncingProgress) "reader.syncing_progress" else "reader.sync_progress")) { if (!syncingProgress) choose(onSyncProgress) }
-                    ReaderMenuRow(Icons.Default.Search, I18n.t("reader.search_book")) {choose(onToggleSearch)}
-                    ReaderMenuRow(Icons.Default.BarChart, I18n.t("toolbar.stats")) {choose(onShowStatistics)}
-                    ReaderMenuRow(Icons.Default.Spellcheck, I18n.t("reader.correction")) {choose(onOpenCorrection)}
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReaderMenuTile(Modifier.weight(1f), Icons.AutoMirrored.Filled.FormatListBulleted, I18n.t("nav.toc")) { choose(onToggleToc) }
-                        ReaderMenuTile(Modifier.weight(1f), Icons.AutoMirrored.Filled.VolumeUp, I18n.t("toolbar.tts")) { choose(onToggleTts) }
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    ReaderMenuRow(Icons.AutoMirrored.Filled.OpenInNew, I18n.t("floating.title")) { choose(onFloating) }
-                    ReaderMenuRow(Icons.Default.BookmarkBorder, I18n.t("reader.bookmarks_notes")) { choose(onShowAnnotations) }
-                    ReaderMenuRow(if(readerNight) Icons.Default.LightMode else Icons.Default.DarkMode, I18n.t(if(readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { choose(onToggleDayNight) }
-                    ReaderMenuRow(Icons.Default.TextFields, I18n.t("settings.appearance_title")) { choose(onOpenSettings) }
-                    ReaderMenuRow(Icons.Default.MoreHoriz, I18n.t("reader.more_actions")) { more=true }
+    Box(modifier) {
+        ReaderCircleButton(Icons.Default.MoreHoriz, I18n.t("reader.menu"), action = { more=false; onMenuOpenChange(!menuOpen) })
+        ReaderQuickMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) },
+            modifier = Modifier.width(menuWidth).heightIn(max = menuHeight)) {
+            fun choose(action: () -> Unit) { onMenuOpenChange(false); action() }
+            if(more) {
+                ReaderMenuRow(Icons.AutoMirrored.Filled.ArrowBack,I18n.t("settings.back")) {more=false}
+                HorizontalDivider(Modifier.padding(horizontal=16.dp,vertical=4.dp))
+                ReaderMenuRow(Icons.Default.Sync, I18n.t(if(syncingProgress) "reader.syncing_progress" else "reader.sync_progress")) { if (!syncingProgress) choose(onSyncProgress) }
+                ReaderMenuRow(Icons.Default.Search, I18n.t("reader.search_book")) {choose(onToggleSearch)}
+                ReaderMenuRow(Icons.Default.BarChart, I18n.t("toolbar.stats")) {choose(onShowStatistics)}
+                ReaderMenuRow(Icons.Default.Spellcheck, I18n.t("reader.correction")) {choose(onOpenCorrection)}
+            } else {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderMenuTile(Modifier.weight(1f), Icons.AutoMirrored.Filled.FormatListBulleted, I18n.t("nav.toc")) { choose(onToggleToc) }
+                    ReaderMenuTile(Modifier.weight(1f), Icons.AutoMirrored.Filled.VolumeUp, I18n.t("toolbar.tts")) { choose(onToggleTts) }
                 }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                ReaderMenuRow(Icons.AutoMirrored.Filled.OpenInNew, I18n.t("floating.title")) { choose(onFloating) }
+                ReaderMenuRow(Icons.Default.BookmarkBorder, I18n.t("reader.bookmarks_notes")) { choose(onShowAnnotations) }
+                ReaderMenuRow(if(readerNight) Icons.Default.LightMode else Icons.Default.DarkMode, I18n.t(if(readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { choose(onToggleDayNight) }
+                ReaderMenuRow(Icons.Default.TextFields, I18n.t("settings.appearance_title")) { choose(onOpenSettings) }
+                ReaderMenuRow(Icons.Default.MoreHoriz, I18n.t("reader.more_actions")) { more=true }
             }
         }
     }
