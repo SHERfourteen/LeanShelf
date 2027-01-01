@@ -179,9 +179,6 @@ dependencies {
     // ONNX Runtime for CSC model inference
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
 
-    // Realistic page curl animation (vendored source for customization)
-    implementation(project(":pagecurl"))
-
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

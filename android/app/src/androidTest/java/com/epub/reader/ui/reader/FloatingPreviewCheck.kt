@@ -175,7 +175,7 @@ internal object FloatingPreviewCheck {
                 vm = ViewModelProvider(host)[ReaderViewModel::class.java]
                 before = position()
             }
-            check(before.chapter == chapter && vm.settings.layout.pageAnimation == "Realistic")
+            check(before.chapter == chapter)
             if (!withPreview) check(before.block > 0 || before.charOffset > 0)
             tap(close)
             awaitDismissed(close)

@@ -161,13 +161,6 @@ fun AboutScreen(
             )
             Spacer(Modifier.height(12.dp))
             OpenSourceEntry(
-                name = "pagecurl",
-                license = "Apache 2.0",
-                url = "https://github.com/oleksandrbalan/pagecurl",
-                uriHandler = { uriHandler.openUri(it) },
-            )
-            Spacer(Modifier.height(8.dp))
-            OpenSourceEntry(
                 name = "egui / eframe",
                 license = "MIT / Apache 2.0",
                 url = "https://github.com/emilk/egui",

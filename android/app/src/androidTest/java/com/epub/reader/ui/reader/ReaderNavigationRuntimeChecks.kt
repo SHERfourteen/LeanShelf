@@ -233,14 +233,12 @@ internal object ReaderNavigationRuntimeChecks {
             Thread.sleep(1600)
             tap(bounds.exactCenterX(), bounds.exactCenterY())
             await("Return button click did not navigate") { vm.currentChapter == 20 }
-            test.runOnMainSync { vm.settings.updateLayout { copy(scroll = true) } }
-            Thread.sleep(500)
             test.runOnMainSync { vm.goToPosition(19,3,37) }
             await("Continuous reader jump failed") { vm.currentChapter == 19 && vm.currentBlock == 3 && vm.currentCharOffset == 37 }
             Thread.sleep(650)
             test.runOnMainSync { vm.goBackChapter() }
             await("Continuous reader return failed") { vm.currentChapter == 20 }
-            test.runOnMainSync { vm.settings.updateLayout { copy(scroll = false) }; vm.closeBook(); activity.finish() }
+            test.runOnMainSync { vm.closeBook(); activity.finish() }
             await("Closed reader Activity did not finish destruction") {activity.isDestroyed}
             val closed = start().second
             Thread.sleep(700)

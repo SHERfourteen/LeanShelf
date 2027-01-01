@@ -585,7 +585,7 @@
     "reason": "Font glyph/sample text intentionally demonstrates Chinese support."
   },
   {
-    "path": "android/app/src/main/java/com/epub/reader/ui/reader/PaginationUtils.kt",
+    "path": "android/app/src/main/java/com/epub/reader/ui/reader/ChapterTitleUtils.kt",
     "text": "^第\\s*\\d+\\s*章$",
     "reason": "Incoming content or protocol classifier; display copy uses catalog keys."
   },

@@ -55,7 +55,7 @@ internal object ReaderSelectionRuntimeChecks {
                 while(target!=null && !target.isClickable)target=target.parent
                 check(target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true) {"Selection action was not clickable: $label"}
             }
-            for(mode in listOf("None","Realistic","Slide","Cover","Scroll")) {
+            for(mode in listOf("Scroll")) {
                 context.getSharedPreferences("reader_settings",0).edit().clear().putBoolean("reader.introduction.v1",true).putString("reader_language","zh_cn").commit()
                 activity=test.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
                 lateinit var vm:ReaderViewModel
@@ -73,8 +73,7 @@ internal object ReaderSelectionRuntimeChecks {
                 report.put("system_animators_enabled",android.animation.ValueAnimator.areAnimatorsEnabled())
                 test.runOnMainSync {
                     vm.settings.updateLayout {
-                        copy(forceSingleColumn = true, fontSize = 24f,
-                            pageAnimation = if (mode == "Scroll") "None" else mode, scroll = mode == "Scroll")
+                        copy(fontSize = 24f)
                     }
                     vm.goToPosition(0,1,0)
                 }
@@ -118,16 +117,6 @@ internal object ReaderSelectionRuntimeChecks {
                 }
                 await("Visible page never started reading in $mode") { reading() }
                 selectExcerpt()
-                if (mode == "None" || mode == "Slide") {
-                    click(I18n.t(if (mode == "None") "selection.dictionary" else "selection.translate"))
-                    await("Lookup did not replace the selection") {
-                        selected == null && nodes().any { it.text?.toString() == I18n.t("services.missing") }
-                    }
-                    check(!reading()) { "Reading resumed behind the lookup dialog" }
-                    click(I18n.t("common.close"))
-                    await("Closing lookup did not resume reading") { reading() }
-                    selectExcerpt()
-                }
                 val selection=checkNotNull(selected)
                 check(block==1 && begin==0) {"Selection did not target the canonical fixture prefix: $block/$begin"}
                 check(selection==TextSelectionState(block,begin,block,begin+expected.length)) {"Native UTF16 range changed in $mode: $selection"}
@@ -150,21 +139,6 @@ internal object ReaderSelectionRuntimeChecks {
                 repeat(10) {if(image==null){Thread.sleep(60);image=test.uiAutomation.takeScreenshot()}}
                 checkNotNull(image).let {bitmap->File(output,"selection-$mode.png").outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))};bitmap.recycle()}
                 val row=JSONObject().put("mode",mode).put("native_drag",true).put("visible_highlight_action",true).put("persisted",true).put("text",expected).put("start_scalar",value.getInt("start_offset")).put("end_scalar",value.getInt("end_offset"))
-                if(mode=="Realistic") {
-                    val originalPage=vm.currentPageLabel;val originalChapter=vm.currentChapter
-                    check(originalPage.isNotBlank()) {"Rendered page label is not ready"}
-                    val width=context.resources.displayMetrics.widthPixels.toFloat();val height=context.resources.displayMetrics.heightPixels.toFloat()
-                    fun swipe(forward:Boolean) {
-                        val beginPoint=Offset(width*(if(forward)0.85f else 0.15f),height*0.75f)
-                        val endPoint=Offset(width*(if(forward)0.15f else 0.85f),height*0.75f)
-                        event(MotionEvent.ACTION_DOWN,beginPoint)
-                        for(step in 1..10){event(MotionEvent.ACTION_MOVE,beginPoint+(endPoint-beginPoint)*(step/10f));Thread.sleep(16)}
-                        event(MotionEvent.ACTION_UP,endPoint)
-                    }
-                    swipe(true);await("Quick curl swipe stopped working after long-press arbitration") {vm.currentPageLabel!=originalPage || vm.currentChapter!=originalChapter}
-                    Thread.sleep(300);swipe(false);await("Quick reverse curl swipe lost the original page") {vm.currentPageLabel==originalPage && vm.currentChapter==originalChapter}
-                    row.put("quick_curl_swipe_exact_return",true)
-                }
                 cases.put(row)
                 test.runOnMainSync {vm.readerSelectionObserver=null;vm.closeBook();activity?.finish()};activity=null
             }

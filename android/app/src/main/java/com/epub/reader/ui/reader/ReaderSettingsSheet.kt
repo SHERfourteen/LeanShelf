@@ -87,18 +87,6 @@ internal fun ReaderSettingsSheet(
                             layout.fontSize, appearance.fontFamily, settings::updateReadingAppearance,
                         )
                     }
-                    SettingsGroup(I18n.t("settings.page_turn_method")) {
-                        Text(I18n.t("settings.reading_mode"))
-                        SettingChoices(listOf(I18n.t("settings.scroll"), I18n.t("settings.paging")), if (layout.scroll) 0 else 1) {
-                            settings.updateLayout { copy(scroll = it == 0) }
-                        }
-                        Text(I18n.t("settings.page_animation"))
-                        val animations = listOf("Realistic", "Slide", "Cover", "None")
-                        val labels = listOf("settings.realistic", "settings.slide", "settings.cover", "settings.none")
-                        SettingChoices(labels.map { I18n.t(it) }, animations.indexOf(layout.pageAnimation)) {
-                            settings.updateLayout { copy(pageAnimation = animations[it]) }
-                        }
-                    }
                     SettingsGroup(I18n.t("settings.font_group")) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(
@@ -136,15 +124,6 @@ internal fun ReaderSettingsSheet(
                         Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     SettingsGroup(I18n.t("settings.layout_group")) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(I18n.t("settings.force_single_column"))
-                                Text(I18n.t("settings.force_single_column_desc"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = layout.forceSingleColumn, onCheckedChange = {
-                                settings.updateLayout { copy(forceSingleColumn = it) }
-                            })
-                        }
                         SettingValueSlider(I18n.t("settings.line_spacing"), layout.lineSpacing, 1f..3f, manualTypography) {
                             settings.updateLayout { copy(lineSpacing = it) }
                         }

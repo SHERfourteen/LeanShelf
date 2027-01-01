@@ -22,9 +22,6 @@ internal data class ReadingLayout(
     val fontSize: Float = 18f,
     val fontFamily: String = "Sans",
     val latinFontFamily: String = "",
-    val scroll: Boolean = false,
-    val pageAnimation: String = "Realistic",
-    val forceSingleColumn: Boolean = false,
     val lineSpacing: Float = 1.5f,
     val paraSpacing: Float = 0.5f,
     val textIndent: Int = 2,
@@ -50,19 +47,16 @@ internal class ReaderSettings(
         const val LATIN_FONT = "reader.latin_font_family"
         const val FONT_SIZE = "font_size"
         const val DARK_MODE = "dark_mode"
-        const val SCROLL_MODE = "scroll_mode"
         const val BG_COLOR_INDEX = "reader_bg_color_index"
         const val CUSTOM_BG_COLOR = "reader_custom_bg_color_argb"
         const val FONT_COLOR_INDEX = "reader_font_color_index"
         const val CUSTOM_FONT_COLOR = "reader_custom_font_color_argb"
         const val FONT_FAMILY = "reader_font_family"
-        const val PAGE_ANIMATION = "reader_page_animation"
         const val BG_IMAGE_URI = "reader_bg_image_uri"
         const val BG_IMAGE_ALPHA = "reader_bg_image_alpha"
         const val LANGUAGE = "reader_language"
         const val SHOW_IMMERSIVE_STATUS = "show_immersive_status"
         const val LINE_SPACING = "line_spacing"
-        const val FORCE_SINGLE_COLUMN = "force_single_column"
         const val PARA_SPACING = "para_spacing"
         const val TEXT_INDENT = "text_indent"
         const val TITLE_FONT_SCALE = "title_font_scale"
@@ -129,9 +123,6 @@ internal class ReaderSettings(
             fontSize = prefs.getFloat(FONT_SIZE, defaults.fontSize),
             fontFamily = prefs.getString(FONT_FAMILY, null) ?: defaults.fontFamily,
             latinFontFamily = prefs.getString(LATIN_FONT, null) ?: defaults.latinFontFamily,
-            scroll = prefs.getBoolean(SCROLL_MODE, defaults.scroll),
-            pageAnimation = prefs.getString(PAGE_ANIMATION, null) ?: defaults.pageAnimation,
-            forceSingleColumn = prefs.getBoolean(FORCE_SINGLE_COLUMN, defaults.forceSingleColumn),
             lineSpacing = prefs.getFloat(LINE_SPACING, defaults.lineSpacing),
             paraSpacing = prefs.getFloat(PARA_SPACING, defaults.paraSpacing),
             textIndent = prefs.getInt(TEXT_INDENT, defaults.textIndent),
@@ -143,9 +134,6 @@ internal class ReaderSettings(
         putFloat(FONT_SIZE, value.fontSize)
         putString(FONT_FAMILY, value.fontFamily)
         putString(LATIN_FONT, value.latinFontFamily)
-        putBoolean(SCROLL_MODE, value.scroll)
-        putString(PAGE_ANIMATION, value.pageAnimation)
-        putBoolean(FORCE_SINGLE_COLUMN, value.forceSingleColumn)
         putFloat(LINE_SPACING, value.lineSpacing)
         putFloat(PARA_SPACING, value.paraSpacing)
         putInt(TEXT_INDENT, value.textIndent)

@@ -68,9 +68,6 @@ internal fun ReaderScreen(
         showNote = { dialog = ReaderDialog.Footnote(it) },
     )
     val appearance = rememberReaderAppearance(settings)
-    val scrollMode = settings.layout.scroll
-    val pageAnimation = settings.layout.pageAnimation
-    val startAtLastPageRef = remember(bookPath) { booleanArrayOf(false) }
     val controls = rememberSaveable(bookPath, saver = ReaderControls.saver) { ReaderControls() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val selection = remember(bookPath, focus) { ReaderSelection(focus) }
@@ -86,11 +83,11 @@ internal fun ReaderScreen(
     if (onSelectionObserved != null) SideEffect {
         onSelectionObserved(blockLayoutRegistry, textSelection, textSelection?.let(selection::getSelectedText).orEmpty())
     }
-    LaunchedEffect(selection, currentChapter, scrollMode, pageAnimation) { selection.clearSelectionUi() }
+    LaunchedEffect(selection, currentChapter) { selection.clearSelectionUi() }
 
     var firstContentVisible by remember(bookPath) { mutableStateOf(false) }
     var initialLayout by remember(bookPath) { mutableStateOf(false) }
-    var contentPrepared by remember(bookPath,currentChapter,scrollMode,presentations[currentChapter],navigationPulse) { mutableStateOf(false) }
+    var contentPrepared by remember(bookPath,currentChapter,presentations[currentChapter],navigationPulse) { mutableStateOf(false) }
     val initialReadyCallback by rememberUpdatedState(onInitialLayout)
     LaunchedEffect(initialLayout, contentPrepared, presentations.containsKey(currentChapter)) {
         if (initialLayout && (book.chapters.isEmpty() || (currentChapter in presentations && contentPrepared))) {
@@ -158,7 +155,7 @@ internal fun ReaderScreen(
                     }
         ) {
             // Keep the previous native paper until the target layout and images are ready.
-            ReaderJumpSurface(navigationPulse, contentPrepared && presentations.containsKey(currentChapter), pageAnimation != "None", appearance.paper) {
+            ReaderJumpSurface(navigationPulse, contentPrepared && presentations.containsKey(currentChapter), true, appearance.paper) {
                 Crossfade(targetState = appearance.image,
                     animationSpec = tween(com.zhongbai233.epub.reader.ui.theme.APPEARANCE_TRANSITION_MILLIS),
                     modifier = Modifier.fillMaxSize(), label = "reader background image") { uri ->
@@ -191,7 +188,7 @@ internal fun ReaderScreen(
                     }
                 } else if (!presentations.containsKey(currentChapter) && !firstContentVisible) {
                     Box(Modifier.fillMaxSize().background(appearance.paper))
-                } else if (scrollMode) {
+                } else {
                     // 滚动模式: 点击任意处切换控制栏 + 下拉书签
                     Box(
                         modifier =
@@ -280,72 +277,10 @@ internal fun ReaderScreen(
                             }
                         }
                     }
-                } else {
-                    // 翻页模式: 左右点击翻页, 中间点击切换控制栏
-                    PageModeContent(
-                        forceSingleColumn = settings.layout.forceSingleColumn,
-                        onContentPrepared = { contentPrepared=true },
-                        chapter = chapter,
-                        currentChapter = currentChapter,
-                        totalChapters = book.chapters.size,
-                        allChapters = displayBook.chapters,
-                        fontSize = settings.layout.fontSize,
-                        textColor = appearance.ink,
-                        linkColor = appearance.link,
-                        bgColor = appearance.paper,
-                        fontFamily = appearance.fontFamily,
-                        pageAnimation = pageAnimation,
-                        controlsVisible = controls.visible,
-                        settingsVisible = controls.settingsVisible,
-                        immersiveStatusText =
-                            if (showImmersiveStatus) immersiveStatusText() else null,
-                        immersiveBatteryPercent = batteryPercent,
-                        startAtLastPageRef = startAtLastPageRef,
-                        onPrevChapter = {
-                            selection.clearSelectionUi()
-                            adjacentChapter(currentChapter, false, book.chapters.indices, reviewChapterIndices)?.let { previous ->
-                                startAtLastPageRef[0] = true
-                                onChapterChange(previous)
-                            }
-                        },
-                        onNextChapter = {
-                            selection.clearSelectionUi()
-                            adjacentChapter(currentChapter, true, book.chapters.indices, reviewChapterIndices)?.let(onChapterChange)
-                        },
-                        onToggleControls = {
-                            if (!controls.settingsVisible) {
-                                controls.toggle()
-                            }
-                        },
-                        onLinkClick = onLinkClick,
-                        onTextTapped = handleTextTapped,
-                        lineSpacing = settings.layout.lineSpacing,
-                        paraSpacing = settings.layout.paraSpacing,
-                        textIndent = settings.layout.textIndent,
-                        titleFontScale = settings.layout.titleFontScale,
-                        textSelection = textSelection,
-                        onSelectionChange = { selection.textSelection = it },
-                        blockLayoutRegistry = blockLayoutRegistry,
-                        onSelectionDragStart = selection::startDrag,
-                        onSelectionDrag = selection::drag,
-                        onSelectionDragEnd = selection::endDrag,
-                        onSelectionDragCancel = selection::clearSelectionUi,
-                        highlights = highlights,
-                        cscBlockCorrections = cscBlockCorrections,
-                        cscMode = cscMode,
-                        ttsCurrentBlock = ttsCurrentBlock,
-                        onCscCorrectionClick = showCorrection,
-                        initialBlock = currentBlock,
-                        initialCharOffset = currentCharOffset,
-                        positionRevision = progress.positionRevision,
-                        onPositionChange = progress::update,
-                        onPageLabel = { progress.pageLabel = it },
-                        latinFamily = appearance.latin,
-                    )
                 }
             }
 
-            if (scrollMode && showImmersiveStatus) {
+            if (showImmersiveStatus) {
                 ImmersiveStatusBadge(immersiveStatusText(), batteryPercent, appearance.ink,
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp))
             }

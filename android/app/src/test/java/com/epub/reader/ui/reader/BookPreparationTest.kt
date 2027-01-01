@@ -12,11 +12,11 @@ class BookPreparationTest {
             override fun get(index:Int):Chapter {reads+=index; return Chapter("Chapter $index", emptyList())}
         }
         val styled=NativeChapterList(source,mapOf(1 to NativePresentation()))
-        for(index in 0 until 3000) {styled[index];assertTrue(styled.residentCount<=8)}
+        for(index in 0 until 3000) {styled[index];assertTrue(styled.residentCount<=4)}
         assertEquals(3000,reads.size)
         styled[2999];assertEquals(3000,reads.size)
         styled[1];assertEquals(3001,reads.size)
-        assertEquals(8,styled.residentCount)
+        assertEquals(4,styled.residentCount)
     }
     @Test fun stylingTheResumeChapterDoesNotReadTheWholePublication() {
         val reads=mutableListOf<Int>()
@@ -57,17 +57,5 @@ class BookPreparationTest {
         assertFalse(images.ready)
         images.remove(neighbour)
         assertTrue(images.ready)
-    }
-    @Test fun cachedPagesCannotEscapeTheirFontGeometryOrPublicationStyles() {
-        val cache=PageLayoutCache(2)
-        val chapter=Chapter("First",listOf(ContentBlock.Paragraph(listOf(TextSpan("original")))))
-        val pages=listOf(listOf(PaginatedBlock(chapter.blocks[0],0)))
-        cache.put(0,chapter,"font-18/width-320",pages)
-        assertSame(pages,cache.get(0,chapter,"font-18/width-320"))
-        assertNull(cache.get(0,chapter,"font-24/width-320"))
-        assertNull(cache.get(0,chapter.copy(title="Changed"),"font-18/width-320"))
-        cache.put(1,chapter,"font-18/width-320",pages)
-        cache.put(2,chapter,"font-18/width-320",pages)
-        assertNull(cache.peek(0,"font-18/width-320"))
     }
 }

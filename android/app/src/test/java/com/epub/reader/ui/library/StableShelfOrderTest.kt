@@ -6,33 +6,31 @@ import org.junit.Test
 class StableShelfOrderTest {
     @Test fun openingTheRightBookKeepsItsOriginalSlotAndFreshMetadata() {
         val order=StableShelfOrder()
-        assertEquals(listOf("left","right"),order.resolve(listOf("left","right"),false))
-        assertTrue(order.resolve(emptyList(),false).isEmpty())
-        // The actual library now ranks the opened right book first.
-        assertEquals(listOf("left","right"),order.resolve(listOf("right","left"),false))
+        assertEquals(listOf("left","right"),order.resolve(listOf("left","right"),"recent"))
+        assertTrue(order.resolve(emptyList(),"recent").isEmpty())
+        assertEquals(listOf("left","right"),order.resolve(listOf("right","left"),"recent"))
         val updated=mapOf("right" to "chapter 8","left" to "chapter 1")
-        assertEquals("chapter 8",order.resolve(listOf("right","left"),false).map {updated[it]}[1])
-        assertEquals(listOf("left","right","new"),order.resolve(listOf("new","right","left"),false))
-        assertEquals(listOf("right","new"),order.resolve(listOf("new","right"),false))
+        assertEquals("chapter 8",order.resolve(listOf("right","left"),"recent").map {updated[it]}[1])
+        assertEquals(listOf("left","right","new"),order.resolve(listOf("new","right","left"),"recent"))
+        assertEquals(listOf("right","new"),order.resolve(listOf("new","right"),"recent"))
         order.reset()
-        assertEquals(listOf("new","right"),order.resolve(listOf("new","right"),false))
+        assertEquals(listOf("new","right"),order.resolve(listOf("new","right"),"recent"))
     }
     @Test fun closeReleasePromotesALaterRowBookAndShiftsTheOthers() {
         val order=StableShelfOrder()
         val shelf=listOf("a","b","c","d","e","f")
         val recent=listOf("e","a","b","c","d","f")
-        assertEquals(shelf,order.resolve(shelf,false))
-        assertEquals(shelf,order.resolve(recent,false))
-        // BookPresentation calls reset only after the close dissolve completes.
-        assertEquals(recent,order.resolve(recent,false,1))
-        assertEquals(shelf,order.resolve(shelf,true,1))
-        assertEquals(shelf,order.resolve(shelf,true,2))
+        assertEquals(shelf,order.resolve(shelf,"recent"))
+        assertEquals(shelf,order.resolve(recent,"recent"))
+        assertEquals(recent,order.resolve(recent,"recent",1))
+        assertEquals(shelf,order.resolve(shelf,"recent",2))
+        assertEquals(shelf,order.resolve(shelf,"recent",3))
     }
     @Test fun explicitSortingAppliesTheLatestRanks() {
         val order=StableShelfOrder()
-        order.resolve(listOf("left","right"),false)
-        assertEquals(listOf("right","left"),order.resolve(listOf("right","left"),true))
-        assertEquals(listOf("left","right"),order.resolve(listOf("left","right"),true))
-        assertEquals(listOf("right","left"),order.resolve(listOf("right","left"),false))
+        order.resolve(listOf("left","right"),"recent")
+        assertEquals(listOf("right","left"),order.resolve(listOf("right","left"),"title"))
+        assertEquals(listOf("left","right"),order.resolve(listOf("left","right"),"title"))
+        assertEquals(listOf("right","left"),order.resolve(listOf("right","left"),"recent"))
     }
 }
