@@ -10,7 +10,7 @@ rquickjs-sys = { path = "vendor/rquickjs-sys" }
 
 # App version: use python3 scripts/bump-version.py to update all platforms.
 [workspace.package]
-version = "1.0.1"
+version = "1.0.2"
 authors = ["zhongbai233"]
 license = "Apache-2.0"
 

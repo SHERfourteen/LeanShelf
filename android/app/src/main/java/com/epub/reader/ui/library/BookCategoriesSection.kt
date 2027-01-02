@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.ui.library
 
 import androidx.compose.animation.*
@@ -45,6 +46,8 @@ internal fun BookCategoriesSection(
     onAction: (JSONObject, () -> Unit) -> Unit,
     reduceMotion: Boolean = false,
     onPanelActivity: (Boolean) -> Unit = {},
+    showFilterRow: Boolean = true,
+    manageRequest: Int = 0,
     onDismiss: () -> Unit,
 ) {
     var managing by remember { mutableStateOf(false) }
@@ -59,13 +62,14 @@ internal fun BookCategoriesSection(
     LaunchedEffect(naming) { if (naming) nameFocus.requestFocus() }
     LaunchedEffect(filter) { managing = false; stopNaming() }
     LaunchedEffect(targets) { if (targets != null) { managing = false; stopNaming(); deleting = null } }
+    LaunchedEffect(manageRequest) { if (manageRequest > 0) { onPanelActivity(true); managing = true; stopNaming() } }
     val panel = if (managing) CategoryPanel(true) else targets?.let { CategoryPanel(false, it) }
     val panelTransition = updateTransition(panel, label = "category-panel-state")
     val panelActive = panel != null || panelTransition.currentState != null || panelTransition.isRunning
     LaunchedEffect(panelActive) { onPanelActivity(panelActive) }
     DisposableEffect(Unit) { onDispose { onPanelActivity(false) } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showFilterRow) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(modifier = Modifier.animateContentSize(if (reduceMotion) snap() else tween(240)), selected = filter == null, onClick = { onFilter(null) }, label = { Text(I18n.t("ui.all_books")) }, leadingIcon = { if (filter == null) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) })
                 FilterChip(modifier = Modifier.animateContentSize(if (reduceMotion) snap() else tween(240)), selected = filter == "", onClick = { onFilter("") }, label = { Text(I18n.t("category.uncategorized")) }, leadingIcon = { if (filter == "") Icon(Icons.Default.Check, null, Modifier.size(16.dp)) })

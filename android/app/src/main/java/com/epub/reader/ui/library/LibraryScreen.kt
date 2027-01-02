@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -22,8 +23,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -43,6 +47,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhongbai233.epub.reader.i18n.I18n
@@ -112,7 +117,8 @@ fun LibraryScreen(
     LaunchedEffect(shelfFilter, taxonomy.shelves) {
         shelfMatches = if (shelfFilter == null) null else runCatching { evaluateShelf(shelfFilter!!) }.getOrDefault(emptySet())
     }
-    val anyFilterActive = categoryFilter != null || authorFilter != null || tagFilter != null || statusFilter != null || shelfFilter != null
+    val filterSelection = LibraryFilterSelection(categoryFilter, authorFilter, tagFilter, statusFilter, shelfFilter)
+    val anyFilterActive = filterSelection.isActive
     val clearFilters: () -> Unit = { categoryFilter = null; authorFilter = null; tagFilter = null; statusFilter = null; shelfFilter = null }
     var categoryTargets by remember { mutableStateOf<List<String>?>(null) }
     var categoryLayoutActive by remember { mutableStateOf(false) }
@@ -141,6 +147,8 @@ fun LibraryScreen(
     var showSortDisplay by rememberSaveable { mutableStateOf(false) }
     var showTagManager by rememberSaveable { mutableStateOf(false) }
     var showShelfManager by rememberSaveable { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var manageCategoriesRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(taxonomy.shelves) {
         if (shelfFilter?.let { id -> taxonomy.shelves.none { it.id == id } } == true) shelfFilter = null
     }
@@ -150,6 +158,7 @@ fun LibraryScreen(
     val preferences = LocalContext.current.getSharedPreferences("library-display", android.content.Context.MODE_PRIVATE)
     var sortKey by rememberSaveable { mutableStateOf(preferences.getString("sort-key", null) ?: if (preferences.getBoolean("sort-title", false)) "title" else "recent") }
     var listMode by rememberSaveable { mutableStateOf(preferences.getBoolean("list", false)) }
+    var showRecentBar by rememberSaveable { mutableStateOf(preferences.getBoolean("show-recent-bar", true)) }
     val chooseSort: (String) -> Unit = { value -> sortKey = value; shelfOrder.reset(); preferences.edit().putString("sort-key", value).putBoolean("sort-title", value == "title").apply() }
     val chooseDisplay: (Boolean) -> Unit = { value -> listMode = value; preferences.edit().putBoolean("list", value).apply() }
     var refreshing by remember { mutableStateOf(false) }
@@ -180,62 +189,101 @@ fun LibraryScreen(
         }
     }
     val recent = remember(shelfBooks) { shelfBooks.sortedWith(compareBy({ -it.lastOpened }, { it.title })).firstOrNull()?.takeIf { it.lastOpened > 0 } }
+    val closeSearch: () -> Unit = {
+        onSearchActiveChange(false)
+        onQueryChange("")
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+    BackHandler(enabled = searchActive) { closeSearch() }
+    LaunchedEffect(manageCategoriesRequest) { if (manageCategoriesRequest > 0) gridState.animateScrollToItem(0) }
     val libraryHeader: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            I18n.t("library.title"),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        if (syncing) {
-                            Spacer(Modifier.width(4.dp))
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp).semantics { contentDescription = I18n.t("cloud.syncing") },
-                                strokeWidth = 1.5.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(I18n.t("cloud.syncing_indicator"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            searchActive -> {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    placeholder = { Text(I18n.t("ui.search_books")) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(20.dp)) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { onQueryChange("") }) {
+                                    Icon(Icons.Default.Close, I18n.t("ui.clear_search"), Modifier.size(20.dp))
+                                }
+                            }
+                            IconButton(onClick = closeSearch) {
+                                Icon(Icons.Default.Close, I18n.t("settings.close"), Modifier.size(20.dp))
+                            }
                         }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                )
+            }
+            managing -> {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { managing = false; selected = emptyList() }) {
+                        Text(I18n.t("manage.done"), maxLines = 1)
                     }
-                    if (syncing) SyncMeterContent(syncMeter,compact=true)
+                    Text(
+                        I18n.tf1("manage.count", selected.size.toString()),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    )
+                    TextButton(onClick = { selected = (selected + filtered.map { it.uri }).distinct() }) {
+                        Text(I18n.t("manage.all"), maxLines = 1)
+                    }
+                }
+            }
+            else -> {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(I18n.t("library.title"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         I18n.count("ui.library_count", books.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val outline = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                val buttonColors = IconButtonDefaults.outlinedIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.primary)
-                Box {
-                    OutlinedIconButton(onClick = { showAdd = true; showMore = false }, border = outline, colors = buttonColors, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Add, I18n.t("library.add_books"), Modifier.size(22.dp))
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp).semantics { contentDescription = I18n.t("cloud.syncing") },
+                            strokeWidth = 1.5.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(4.dp))
                     }
-                    DropdownMenu(showAdd, { showAdd = false }) {
-                        DropdownMenuItem(text = { Text(I18n.t("ui.import")) }, onClick = { showAdd = false; onOpenFilePicker() })
-                        DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showAdd = false; onReceiveBooks() })
+                    IconButton(onClick = { onSearchActiveChange(true) }) {
+                        Icon(Icons.Default.Search, I18n.t("ui.search_books"))
                     }
-                }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { managing = !managing; if (!managing) selected = emptyList() }, enabled = books.isNotEmpty(), shape = CircleShape, border = outline,
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 40.dp)) { Text(I18n.t(if (managing) "manage.done" else "manage.books"), maxLines = 1) }
-                Spacer(Modifier.width(8.dp))
-                Box {
-                    OutlinedIconButton(onClick = { showMore = true; showAdd = false }, border = outline, colors = buttonColors, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"), Modifier.size(22.dp))
+                    Box {
+                        IconButton(onClick = { showAdd = true; showMore = false }) {
+                            Icon(Icons.Default.Add, I18n.t("library.add_books"))
+                        }
+                        DropdownMenu(showAdd, { showAdd = false }) {
+                            DropdownMenuItem(text = { Text(I18n.t("ui.import")) }, onClick = { showAdd = false; onOpenFilePicker() })
+                            DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showAdd = false; onReceiveBooks() })
+                        }
                     }
-                    DropdownMenu(showMore, { showMore = false }) {
-                        DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
-                        DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
-                        DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
-                        DropdownMenuItem(text = { Text(I18n.t("archive.title") + " (${archivedBooks.size})") }, onClick = { showMore = false; showArchive = true })
-                        DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
-                        DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
+                    Box {
+                        IconButton(onClick = { showMore = true; showAdd = false }) {
+                            Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"))
+                        }
+                        DropdownMenu(showMore, { showMore = false }) {
+                            DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
+                            DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
+                            DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
+                            DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
+                            DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
+                            DropdownMenuItem(text = { Text(I18n.t("archive.title") + " (" + archivedBooks.size + ")") }, onClick = { showMore = false; showArchive = true })
+                            DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
+                            DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
+                        }
                     }
                 }
             }
@@ -243,9 +291,6 @@ fun LibraryScreen(
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = { HomeNavigation(false, {}, onOpenSync,
-            onSearch = { onSearchActiveChange(true) }, searching = searchActive, query = query,
-            onQueryChange = onQueryChange, interactive = active, onSearchClose = { onSearchActiveChange(false); onQueryChange("") }) },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
         PullToRefreshBox(
@@ -263,8 +308,7 @@ fun LibraryScreen(
                     }
                 }
             },
-            // The bottom controls float over the shelf; only the scrollable
-            // content tail reserves their height so the final book stays reachable.
+            // The shelf has no floating bottom bar; content keeps normal page margins.
             modifier = Modifier.fillMaxSize().padding(
                 start = padding.calculateStartPadding(layoutDirection),
                 top = padding.calculateTopPadding(),
@@ -284,66 +328,77 @@ fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(if (listMode) 8.dp else ReaderGeometry.SectionGap),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) { libraryHeader() }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    BookCategoriesSection(classification, categoryFilter, { value -> categoryFilter = value; selected = emptyList(); categoryTargets = null }, categoryTargets, categoriesBusy, categoriesError, onCategoryAction,
-                        reduceMotion = reduceShelfMotion, onPanelActivity = { categoryLayoutActive = it }) { categoryTargets = null }
+                if (managing) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { selected = emptyList() }) { Text(I18n.t("manage.clear"), maxLines = 1) }
+                        TextButton(onClick = { categoryLayoutActive = true; categoryTargets = books.filter { it.uri in selected }.map { it.id } }, enabled = selected.isNotEmpty()) { Text(I18n.t("category.assign"), maxLines = 1) }
+                        TextButton(onClick = { shareTargets = selected.toList() }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.share"), maxLines = 1) }
+                        TextButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("archive.action"), maxLines = 1) }
+                        TextButton(onClick = { batchStatus = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_status"), maxLines = 1) }
+                        TextButton(onClick = { batchName = ""; batchTag = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_tag"), maxLines = 1) }
+                        TextButton(onClick = { batchName = ""; batchAuthor = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_author"), maxLines = 1) }
+                    }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    LibraryFilterBar(
-                        taxonomy = taxonomy, books = books,
-                        authorFilter = authorFilter, tagFilter = tagFilter, statusFilter = statusFilter, shelfFilter = shelfFilter,
-                        onAuthor = { authorFilter = if (authorFilter == it) null else it },
-                        onTag = { tagFilter = if (tagFilter == it) null else it },
-                        onStatus = { statusFilter = if (statusFilter == it) null else it },
-                        onShelf = { shelfFilter = if (shelfFilter == it) null else it },
-                        onClear = clearFilters,
-                    )
-                }
-                if (!managing && query.isEmpty() && !anyFilterActive && recent != null)
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Card(
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(ReaderGeometry.CardInset),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(ReaderGeometry.BlockGap),
-                            ) {
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(ReaderGeometry.Gap),
-                                ) {
-                                    Text(
-                                        I18n.t("ui.recent"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        recent.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        recent.lastChapterTitle
-                                            ?: I18n.tf1("ui.chapter", "${recent.lastChapter+1}"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(
-                                    onClick = { focusManager.clearFocus(); keyboard?.hide(); onCoverBounds(recent.uri, Rect.Zero); onOpenBook(recent.uri, recent.lastChapter) },
-                                    contentPadding = ReaderGeometry.ButtonPadding,
-                                    shape = ReaderGeometry.Shape,
-                                ) {
-                                    Text(I18n.t("ui.continue"))
-                                }
+                    Column {
+                        BookCategoriesSection(
+                            state = classification, filter = categoryFilter,
+                            onFilter = { value -> categoryFilter = value; selected = emptyList(); categoryTargets = null },
+                            targets = categoryTargets, busy = categoriesBusy, failure = categoriesError, onAction = onCategoryAction,
+                            reduceMotion = reduceShelfMotion, onPanelActivity = { categoryLayoutActive = it },
+                            showFilterRow = false, manageRequest = manageCategoriesRequest,
+                        ) { categoryTargets = null }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { showFilterSheet = true }) {
+                                Text(if (filterSelection.isActive) I18n.t("ui.filter") + " (" + filterSelection.activeCount + ")" else I18n.t("ui.all_books"), maxLines = 1)
+                                Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { showFilterSheet = true }) {
+                                Icon(Icons.Default.FilterList, I18n.t("ui.filter"), Modifier.size(22.dp))
                             }
                         }
+                        if (filterSelection.isActive) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                categoryFilter?.let { value ->
+                                    val label = if (value.isEmpty()) I18n.t("category.uncategorized") else classification.categories.firstOrNull { it.id == value }?.name ?: I18n.t("category.title")
+                                    ActiveFilterChip(label) { categoryFilter = null }
+                                }
+                                statusFilter?.let { value ->
+                                    val label = when (value) {
+                                        "unread" -> I18n.t("taxonomy.status_unread")
+                                        "reading" -> I18n.t("taxonomy.status_reading")
+                                        "finished" -> I18n.t("taxonomy.status_finished")
+                                        else -> value
+                                    }
+                                    ActiveFilterChip(label) { statusFilter = null }
+                                }
+                                authorFilter?.let { value ->
+                                    ActiveFilterChip(taxonomy.authors.firstOrNull { it.id == value }?.name ?: I18n.t("txt.author")) { authorFilter = null }
+                                }
+                                tagFilter?.let { value ->
+                                    ActiveFilterChip(taxonomy.tags.firstOrNull { it.id == value }?.name ?: I18n.t("taxonomy.tags")) { tagFilter = null }
+                                }
+                                shelfFilter?.let { value ->
+                                    ActiveFilterChip(taxonomy.shelves.firstOrNull { it.id == value }?.name ?: I18n.t("taxonomy.shelves")) { shelfFilter = null }
+                                }
+                                TextButton(onClick = clearFilters) { Text(I18n.t("taxonomy.clear"), maxLines = 1) }
+                            }
+                        }
+                    }
+                }
+                if (!managing && query.isEmpty() && !anyFilterActive && recent != null && showRecentBar)
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        RecentBookBar(
+                            entry = recent,
+                            coverBytes = coverCache[recent.uri],
+                            onOpen = {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                onCoverBounds(recent.uri, Rect.Zero)
+                                onOpenBook(recent.uri, recent.lastChapter)
+                            },
+                        )
                     }
                 if (filtered.isEmpty())
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -383,25 +438,6 @@ fun LibraryScreen(
                             }
                         }
                     }
-                if (managing) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(I18n.tf1("manage.count", "${selected.size}"), style = MaterialTheme.typography.titleSmall)
-                        Row {
-                            TextButton(onClick = { selected = (selected + filtered.map { it.uri }).distinct() }) { Text(I18n.t("manage.all")) }
-                            TextButton(onClick = { selected = emptyList() }) { Text(I18n.t("manage.clear")) }
-                        }
-                        Row {
-                            TextButton(onClick = { categoryLayoutActive = true; categoryTargets = books.filter { it.uri in selected }.map { it.id } }, enabled = selected.isNotEmpty()) { Text(I18n.t("category.assign")) }
-                            TextButton(onClick = { shareTargets = selected.toList() }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.share")) }
-                            TextButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty(), ) { Text(I18n.t("archive.action")) }
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton(onClick = { batchStatus = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_status")) }
-                            TextButton(onClick = { batchName = ""; batchTag = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_tag")) }
-                            TextButton(onClick = { batchName = ""; batchAuthor = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_author")) }
-                        }
-                    }
-                }
                 items(filtered, key = { it.uri }) { entry ->
                     DisposableEffect(entry.uri) { onDispose { onCoverBounds(entry.uri, Rect.Zero) } }
                     LaunchedEffect(entry.uri) {
@@ -451,6 +487,19 @@ fun LibraryScreen(
         sortKey = sortKey, listMode = listMode,
         onSort = chooseSort, onDisplay = chooseDisplay,
         onDismiss = { showSortDisplay = false },
+        showRecentBar = showRecentBar,
+        onShowRecentBarChange = { showRecentBar = it; preferences.edit().putBoolean("show-recent-bar", it).apply() },
+    )
+    if (showFilterSheet) LibraryFilterSheet(
+        classification = classification, taxonomy = taxonomy, books = books, filters = filterSelection,
+        onCategoryChange = { value -> categoryFilter = value; selected = emptyList(); categoryTargets = null },
+        onAuthorChange = { authorFilter = it },
+        onTagChange = { tagFilter = it },
+        onStatusChange = { statusFilter = it },
+        onShelfChange = { shelfFilter = it },
+        onClear = clearFilters,
+        onManageCategories = { showFilterSheet = false; manageCategoriesRequest += 1 },
+        onDismiss = { showFilterSheet = false },
     )
     if (showTagManager) TagManagerSheet(
         taxonomy = taxonomy, books = books, busy = taxonomyBusy, error = taxonomyError,
@@ -554,7 +603,7 @@ private fun BookCard(
                 Box(Modifier.size(52.dp, 78.dp).onGloballyPositioned { onBounds(it.boundsInRoot()) }
                     .clip(ReaderGeometry.Shape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                     bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        ?: Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ?: GeneratedBookCover(entry.title, modifier = Modifier.fillMaxSize(), compact = true)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -587,39 +636,33 @@ private fun BookCard(
                     contentScale = ContentScale.Crop,
                 )
             }
-                ?: Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(ReaderGeometry.BlockGap),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(I18n.t("ui.cover_missing"), style = MaterialTheme.typography.bodySmall)
-                }
+                ?: GeneratedBookCover(
+                    title = entry.title,
+                    modifier = Modifier.fillMaxSize(),
+                )
         }
         if (managing) Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = selected, onCheckedChange = { onClick() }); Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
         }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).clickable(onClick = onClick),
+                )
+                BookActionsMenu(onShare, onRename, onDelete, onClassify, onDetails, compact = true)
+            }
             Text(
-                entry.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
+                authorLine.ifEmpty { entry.lastChapterTitle ?: I18n.tf1("ui.chapter", "${entry.lastChapter+1}") },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).clickable(onClick = onClick),
             )
-            BookActionsMenu(onShare, onRename, onDelete, onClassify, onDetails)
         }
-        BookCardTaxonomy(authorLine, tagLine)
-        Text(
-            entry.lastChapterTitle ?: I18n.tf1("ui.chapter", "${entry.lastChapter+1}"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -639,10 +682,21 @@ private fun BookCardTaxonomy(authorLine: String, tagLine: String) {
 }
 
 @Composable
-private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onClassify: () -> Unit, onDetails: () -> Unit = {}) {
+private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onClassify: () -> Unit, onDetails: () -> Unit = {}, compact: Boolean = false) {
     var more by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"), Modifier.size(20.dp)) }
+        if (compact) {
+            Box(
+                Modifier.size(30.dp).clickable(onClick = { more = true }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"), Modifier.size(18.dp))
+            }
+        } else {
+            IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"), Modifier.size(20.dp))
+            }
+        }
         DropdownMenu(more, { more = false }) {
             DropdownMenuItem(text = { Text(I18n.t("book.details")) }, onClick = { more = false; onDetails() })
             DropdownMenuItem(text = { Text(I18n.t("book.share")) }, onClick = { more = false; onShare() })
@@ -670,68 +724,46 @@ private fun matchesSearch(entry: BookEntry, term: String): Boolean {
         entry.series?.contains(term, ignoreCase = true) == true
 }
 
-/** Filter chips for reading status, authors, tags and smart shelves. */
 @Composable
-private fun LibraryFilterBar(
-    taxonomy: LibraryTaxonomy,
-    books: List<BookEntry>,
-    authorFilter: String?,
-    tagFilter: String?,
-    statusFilter: String?,
-    shelfFilter: String?,
-    onAuthor: (String) -> Unit,
-    onTag: (String) -> Unit,
-    onStatus: (String) -> Unit,
-    onShelf: (String) -> Unit,
-    onClear: () -> Unit,
-) {
-    val usedAuthors = remember(taxonomy, books.toList()) { taxonomy.authors.filter { a -> books.any { b -> b.authors.any { it.id == a.id } } } }
-    val usedTags = remember(taxonomy, books.toList()) { taxonomy.tags.filter { t -> books.any { b -> b.tags.any { it.id == t.id } } } }
-    val shelves = taxonomy.shelves
-    val active = authorFilter != null || tagFilter != null || statusFilter != null || shelfFilter != null
-    if (usedAuthors.isEmpty() && usedTags.isEmpty() && shelves.isEmpty() && !active) return
-    val statusOptions = listOf(
-        "unread" to I18n.t("taxonomy.status_unread"),
-        "reading" to I18n.t("taxonomy.status_reading"),
-        "finished" to I18n.t("taxonomy.status_finished"),
+private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingIcon = { Icon(Icons.Default.Close, I18n.t("category.clear"), Modifier.size(14.dp)) },
     )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            statusOptions.forEach { (status, label) ->
-                FilterChip(
-                    selected = statusFilter == status,
-                    onClick = { onStatus(status) },
-                    label = { Text(label) },
-                )
-            }
-            if (active) {
-                TextButton(onClick = onClear) { Text(I18n.t("taxonomy.clear")) }
+}
+
+@Composable
+private fun RecentBookBar(entry: BookEntry, coverBytes: ByteArray?, onOpen: () -> Unit) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, coverBytes) {
+        value = withContext(Dispatchers.IO) {
+            coverBytes?.let {
+                BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                })
             }
         }
-        if (usedAuthors.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                usedAuthors.forEach { author ->
-                    FilterChip(selected = authorFilter == author.id, onClick = { onAuthor(author.id) }, label = { Text(author.name) })
-                }
-            }
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ReaderGeometry.Shape).clickable(onClick = onOpen).padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(32.dp, 44.dp).clip(ReaderGeometry.Shape), contentAlignment = Alignment.Center) {
+            bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                ?: GeneratedBookCover(entry.title, modifier = Modifier.fillMaxSize(), compact = true)
         }
-        if (usedTags.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                usedTags.forEach { tag ->
-                    FilterChip(selected = tagFilter == tag.id, onClick = { onTag(tag.id) }, label = { Text(tag.name) })
-                }
-            }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                entry.lastChapterTitle ?: I18n.tf1("ui.chapter", "${entry.lastChapter+1}"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (shelves.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                shelves.forEach { shelf ->
-                    FilterChip(selected = shelfFilter == shelf.id, onClick = { onShelf(shelf.id) }, label = { Text(shelf.name) })
-                }
-            }
-        }
+        Text(I18n.t("ui.continue"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }

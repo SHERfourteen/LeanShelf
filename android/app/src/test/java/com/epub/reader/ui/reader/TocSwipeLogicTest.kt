@@ -1,0 +1,88 @@
+package com.zhongbai233.epub.reader.ui.reader
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TocSwipeLogicTest {
+    private val slop = 10f
+    private val threshold = 48f
+
+    private fun swipe(
+        fromRight: Boolean,
+        vararg deltas: Pair<Float, Float>,
+        canOpen: Boolean = true,
+    ): TocSwipeGestureUpdate {
+        var state = TocSwipeGestureState()
+        var last = TocSwipeGestureUpdate(state, false)
+        var opens = 0
+        for ((dx, dy) in deltas) {
+            last = reduceTocSwipeGesture(state, dx, dy, fromRight, slop, threshold, canOpen)
+            state = last.state
+            if (last.openToc) opens++
+        }
+        return last.copy(openToc = last.openToc && opens == 1)
+    }
+
+    @Test fun startExclusionProtectsSystemBackStripOnLeftDrawerSide() {
+        assertTrue(isTocSwipeStartExcluded(0f, 400f, 24f, tocOnRight = false))
+        assertTrue(isTocSwipeStartExcluded(23.9f, 400f, 24f, tocOnRight = false))
+        assertFalse(isTocSwipeStartExcluded(24f, 400f, 24f, tocOnRight = false))
+        assertFalse(isTocSwipeStartExcluded(100f, 400f, 24f, tocOnRight = false))
+    }
+
+    @Test fun startExclusionProtectsSystemBackStripOnRightDrawerSide() {
+        assertTrue(isTocSwipeStartExcluded(400f, 400f, 24f, tocOnRight = true))
+        assertTrue(isTocSwipeStartExcluded(376.1f, 400f, 24f, tocOnRight = true))
+        assertFalse(isTocSwipeStartExcluded(376f, 400f, 24f, tocOnRight = true))
+        assertFalse(isTocSwipeStartExcluded(300f, 400f, 24f, tocOnRight = true))
+    }
+
+    @Test fun leftDrawerOpensWithRightwardSwipeAndNotOutwardSwipe() {
+        val result = swipe(false, 20f to 1f, 28f to 2f)
+        assertTrue(result.openToc)
+        assertTrue(result.state.triggered)
+        assertFalse(swipe(false, -20f to 0f, -40f to 0f).openToc)
+    }
+
+    @Test fun rightDrawerOpensWithLeftwardSwipeAndNotOutwardSwipe() {
+        val result = swipe(true, -20f to -1f, -28f to -2f)
+        assertTrue(result.openToc)
+        assertTrue(result.state.triggered)
+        assertFalse(swipe(true, 20f to 0f, 40f to 0f).openToc)
+    }
+
+    @Test fun verticalScrollDominanceCancelsTrackingPermanently() {
+        val vertical = reduceTocSwipeGesture(
+            TocSwipeGestureState(), 6f, 14f, false, slop, threshold, true,
+        )
+        assertFalse(vertical.state.tracking)
+        val after = reduceTocSwipeGesture(
+            vertical.state, 80f, 0f, false, slop, threshold, true,
+        )
+        assertFalse(after.openToc)
+        assertFalse(after.state.tracking)
+    }
+
+    @Test fun belowThresholdOrInsufficientHorizontalDominanceDoesNotTrigger() {
+        assertFalse(swipe(false, 20f to 2f, 27f to 2f).openToc)
+        assertFalse(swipe(false, 50f to 43f).openToc)
+        assertFalse(swipe(true, -30f to 0f).openToc)
+    }
+
+    @Test fun selectionMenuOrCoveredStateBlocksTrigger() {
+        assertFalse(swipe(false, 60f to 0f, canOpen = false).openToc)
+    }
+
+    @Test fun triggeredGestureOnlyFiresOnceAndDoesNotRetrigger() {
+        var state = TocSwipeGestureState()
+        var openCount = 0
+        for (step in listOf(20f, 30f, 30f)) {
+            val update = reduceTocSwipeGesture(state, step, 0f, false, slop, threshold, true)
+            state = update.state
+            if (update.openToc) openCount++
+        }
+        assertEquals(1, openCount)
+    }
+}

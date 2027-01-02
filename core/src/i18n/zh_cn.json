@@ -1301,5 +1301,8 @@
   "shelf.delete_note": "只会移除该智能书架的筛选规则，不会删除书籍。",
   "taxonomy.series": "系列",
   "taxonomy.pub_year": "出版年份",
-  "taxonomy.year_hint": "请输入 1000–2999 之间的年份，留空可清除"
+  "taxonomy.year_hint": "请输入 1000–2999 之间的年份，留空可清除",
+  "ui.filter": "筛选",
+  "ui.show_recent_bar": "显示继续阅读栏",
+  "taxonomy.shelves": "智能书架"
 }

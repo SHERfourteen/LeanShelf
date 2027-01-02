@@ -5,6 +5,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -154,6 +157,31 @@ internal fun ReaderScreen(
                             }
                         }
                     }
+                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null) {
+                        if (covered || selection.selectionMenuVisible || textSelection != null) return@pointerInput
+                        val fromRight = settings.tocSide == "right"
+                        val exclusionPx = 24.dp.toPx()
+                        val openThresholdPx = 48.dp.toPx()
+                        val slopPx = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            if (isTocSwipeStartExcluded(down.position.x, size.width.toFloat(), exclusionPx, fromRight)) {
+                                return@awaitEachGesture
+                            }
+                            var gesture = TocSwipeGestureState()
+                            while (gesture.tracking && !gesture.triggered) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed || change.isConsumed || event.changes.count { it.pressed } > 1) break
+                                val delta = change.positionChange()
+                                val update = reduceTocSwipeGesture(
+                                    gesture, delta.x, delta.y, fromRight, slopPx, openThresholdPx, canOpen = true,
+                                )
+                                gesture = update.state
+                                if (update.openToc) menu.toc()
+                            }
+                        }
+                    }
         ) {
             // Keep the previous native paper until the target layout and images are ready.
             ReaderJumpSurface(navigationPulse, contentPrepared && presentations.containsKey(currentChapter), true, appearance.paper) {
@@ -194,6 +222,7 @@ internal fun ReaderScreen(
                     Box(
                         modifier =
                             Modifier.fillMaxSize()
+                                .padding(bottom = if (showImmersiveStatus && !controls.visible) 36.dp else 0.dp)
                                 .pointerInput(Unit) {
                                     detectTapGestures {
                                         if (!controls.settingsVisible && cscPopupCorrection == null) {
@@ -294,7 +323,9 @@ internal fun ReaderScreen(
 
             if (showImmersiveStatus) {
                 ImmersiveStatusBadge(immersiveStatusText(), batteryPercent, appearance.ink,
-                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp))
+                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp),
+                    paperColor = appearance.paper,
+                )
                 Text(
                     text = "${(overallProgress * 100).roundToInt()}%",
                     color = appearance.ink.copy(alpha = 0.58f),
@@ -306,23 +337,6 @@ internal fun ReaderScreen(
 
             cscPopupCorrection?.let { correction ->
                 CorrectionPopup(correction, cscPopupPosition, annotations::saveCorrection) { cscPopupCorrection = null }
-            }
-            // Inset edge pull strip for TOC drawer; side follows settings.tocSide and avoids the system back strip.
-            if (!covered) {
-                val tocFromRight = settings.tocSide == "right"
-                ReaderEdgeTocHandle(
-                    enabled = true,
-                    fromRight = tocFromRight,
-                    onOpenToc = { menu.toc() },
-                    onTap = { if (!controls.settingsVisible) controls.toggle() },
-                    modifier = Modifier
-                        .then(
-                            if (tocFromRight) Modifier.align(Alignment.CenterEnd).padding(end = 28.dp)
-                            else Modifier.align(Alignment.CenterStart).padding(start = 28.dp)
-                        )
-                        .fillMaxHeight(0.75f)
-                        .width(56.dp),
-                )
             }
             ReaderToolbars(
                 controls, menu, settings, annotations,

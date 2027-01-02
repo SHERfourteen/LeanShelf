@@ -1301,5 +1301,8 @@
   "shelf.delete_note": "Only this shelf filter is removed. Books are not deleted.",
   "taxonomy.series": "Series",
   "taxonomy.pub_year": "Publication year",
-  "taxonomy.year_hint": "Enter a year between 1000 and 2999, or leave empty to clear"
+  "taxonomy.year_hint": "Enter a year between 1000 and 2999, or leave empty to clear",
+  "ui.filter": "Filters",
+  "ui.show_recent_bar": "Show Continue reading bar",
+  "taxonomy.shelves": "Smart shelves"
 }

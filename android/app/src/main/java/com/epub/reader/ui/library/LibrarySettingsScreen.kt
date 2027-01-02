@@ -113,6 +113,7 @@ private fun LibrarySettingsRow(key: String, icon: ImageVector, onClick: () -> Un
 internal fun LibrarySortDisplaySheet(
     sortKey: String, listMode: Boolean,
     onSort: (String) -> Unit, onDisplay: (Boolean) -> Unit, onDismiss: () -> Unit,
+    showRecentBar: Boolean = true, onShowRecentBarChange: (Boolean) -> Unit = {},
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -140,6 +141,11 @@ internal fun LibrarySortDisplaySheet(
                     Column(Modifier.selectableGroup()) {
                         LibraryChoiceRow(I18n.t("library.view_grid"), !listMode) { onDisplay(false) }
                         LibraryChoiceRow(I18n.t("library.view_list"), listMode) { onDisplay(true) }
+                    }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(I18n.t("ui.show_recent_bar"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = showRecentBar, onCheckedChange = onShowRecentBarChange)
                     }
                 }
             }

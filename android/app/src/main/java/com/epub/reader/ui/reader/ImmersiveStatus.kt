@@ -4,18 +4,52 @@ package com.zhongbai233.epub.reader.ui.reader
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.BatteryManager
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+internal const val BatteryCornerRatio = 0.22f
+
+internal fun batteryCornerRadius(height: Float): Float = height * BatteryCornerRatio
+
+internal fun batteryFillWidth(width: Float, percent: Int?): Float {
+    val pct = percent ?: return 0f
+    return width * pct.coerceIn(0, 100) / 100f
+}
+
+internal fun batteryLabelTextSize(
+    charCount: Int,
+    width: Float,
+    height: Float,
+    measureFn: (Float) -> Float,
+): Float {
+    var textSize = height * if (charCount >= 3) 0.56f else 0.68f
+    val maxWidth = width * 0.80f
+    while (textSize > 1f && measureFn(textSize) > maxWidth) {
+        textSize -= 0.5f
+    }
+    return textSize.coerceAtLeast(1f)
+}
 
 internal fun Context.batteryPercentOrNull(): Int? {
     val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
@@ -31,6 +65,7 @@ internal fun ImmersiveStatusBadge(
     batteryPercent: Int?,
     textColor: Color,
     modifier: Modifier = Modifier,
+    paperColor: Color,
 ) {
     val subtleColor = textColor.copy(alpha = 0.58f)
     Row(
@@ -46,8 +81,9 @@ internal fun ImmersiveStatusBadge(
         )
         BatteryGlyph(
             percent = batteryPercent,
-            color = subtleColor,
-            modifier = Modifier.size(width = 21.dp, height = 10.dp),
+            color = textColor,
+            paperColor = paperColor,
+            modifier = Modifier.size(width = 24.dp, height = 14.dp),
         )
     }
 }
@@ -56,51 +92,57 @@ internal fun ImmersiveStatusBadge(
 private fun BatteryGlyph(
     percent: Int?,
     color: Color,
+    paperColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    // Symmetric Xiaomi-style rounded battery: mirror end caps on both sides,
-    // centered rounded body outline and fill growing symmetrically from center.
+    // Solid rounded trough with slightly square 0.22H corners, left-to-right fill,
+    // and a two-pass inverted numeral so it reads on both dark and light paper.
     Canvas(modifier = modifier) {
-        val strokeWidth = 1.15.dp.toPx()
-        val capWidth = 1.3.dp.toPx()
-        val gap = 0.9.dp.toPx()
-        val bodyLeft = capWidth + gap
-        val bodyRight = size.width - bodyLeft
-        val bodyWidth = bodyRight - bodyLeft
-        val bodyHeight = size.height
-        val corner = androidx.compose.ui.geometry.CornerRadius(2.1.dp.toPx(), 2.1.dp.toPx())
-        val capCorner = androidx.compose.ui.geometry.CornerRadius(0.6.dp.toPx(), 0.6.dp.toPx())
-        val capTop = bodyHeight * 0.28f
-        val capHeight = bodyHeight * 0.44f
+        val w = size.width
+        val h = size.height
+        val radius = batteryCornerRadius(h)
+        val roundRectPath = Path().apply {
+            addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(radius, radius)))
+        }
         drawRoundRect(
-            color = color,
-            topLeft = Offset(0f, capTop),
-            size = Size(capWidth, capHeight),
-            cornerRadius = capCorner,
+            color = color.copy(alpha = 0.26f),
+            topLeft = Offset.Zero,
+            size = Size(w, h),
+            cornerRadius = CornerRadius(radius, radius),
         )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(size.width - capWidth, capTop),
-            size = Size(capWidth, capHeight),
-            cornerRadius = capCorner,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(bodyLeft, 0f),
-            size = Size(bodyWidth, bodyHeight),
-            cornerRadius = corner,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth),
-        )
-        val innerWidth = (bodyWidth - strokeWidth * 2f).coerceAtLeast(0f)
-        val innerHeight = (bodyHeight - strokeWidth * 2f).coerceAtLeast(0f)
-        val fillWidth = innerWidth * ((percent ?: 0).coerceIn(0, 100) / 100f)
-        if (fillWidth > 0.2f && innerHeight > 0f) {
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(bodyLeft + (bodyWidth - fillWidth) / 2f, strokeWidth),
-                size = Size(fillWidth, innerHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx()),
-            )
+        val fillWidth = batteryFillWidth(w, percent)
+        if (percent != null && fillWidth > 0f) {
+            clipPath(roundRectPath) {
+                drawRect(
+                    color = color,
+                    topLeft = Offset.Zero,
+                    size = Size(fillWidth, h),
+                )
+            }
+        }
+        if (percent != null) {
+            val label = percent.coerceIn(0, 100).toString()
+            val paint = Paint().apply {
+                isAntiAlias = true
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val textSize = batteryLabelTextSize(label.length, w, h) { proposed ->
+                paint.textSize = proposed
+                paint.measureText(label)
+            }
+            paint.textSize = textSize
+            val baseline = h / 2f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
+            val nativeCanvas = drawContext.canvas.nativeCanvas
+            paint.color = color.copy(alpha = 1f).toArgb()
+            nativeCanvas.drawText(label, w / 2f, baseline, paint)
+            if (fillWidth > 0f) {
+                nativeCanvas.save()
+                nativeCanvas.clipRect(0f, 0f, fillWidth, h)
+                paint.color = paperColor.copy(alpha = 1f).toArgb()
+                nativeCanvas.drawText(label, w / 2f, baseline, paint)
+                nativeCanvas.restore()
+            }
         }
     }
 }
