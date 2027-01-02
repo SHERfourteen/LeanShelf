@@ -35,6 +35,8 @@ pub struct NativeStyle {
     pub list: Vec<ListLine>,
     pub list_depth: u8,
     pub quote: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callout: Option<String>,
     pub pre: bool,
     pub inset_left: Option<Dimension>,
     pub inset_right: Option<Dimension>,

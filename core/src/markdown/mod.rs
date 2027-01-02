@@ -224,6 +224,18 @@ fn node_to_block(node: MdNode) -> ContentBlock {
         } => ContentBlock::Heading {
             native_style: NativeStyle {
                 inline,
+                align: Some("left".to_string()),
+                size: Some(match level {
+                    1 => 1.7,
+                    2 => 1.45,
+                    3 => 1.25,
+                    4 => 1.12,
+                    5 => 1.0,
+                    _ => 0.95,
+                }),
+                before: Some(0.9),
+                after: Some(0.5),
+                indent: Some(0.0),
                 ..Default::default()
             },
             level: (level + 1).clamp(3, 6),

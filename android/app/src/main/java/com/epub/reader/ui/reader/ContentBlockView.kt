@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.HorizontalDivider
@@ -104,7 +105,8 @@ internal fun ContentBlockView(
                     item.copy(color = if (readable) item.color else null)
                 }
             })
-        }        val textColor = if (native.color != null && lightBackground) {
+        }
+        val textColor = if (native.color != null && lightBackground) {
             runCatching { Color(android.graphics.Color.parseColor(native.color)) }.getOrDefault(textColor)
         } else textColor
         val fontFamily = when (native.family?.lowercase()) {
@@ -197,17 +199,29 @@ internal fun ContentBlockView(
                     else -> titleFontScale * 0.8f
                 }.coerceAtLeast(1.0f)
                 val displaySize = fontSize * scale
+                val isCallout = native.callout != null
+                val isQuote = native.quote && !isCallout
+                val calloutAccent = native.callout?.let { key ->
+                    runCatching { Color(android.graphics.Color.parseColor(calloutAccentHex(key))) }.getOrNull()
+                }
+                val barColor = calloutAccent ?: textColor.copy(alpha = 0.32f)
+                val calloutBg = when {
+                    isCallout && calloutAccent != null -> calloutAccent.copy(alpha = if (lightBackground) 0.09f else 0.16f)
+                    else -> Color.Transparent
+                }
+                val blockTextColor = if (isCallout && native.bold && calloutAccent != null) calloutAccent else textColor
                 val annotated = buildSpanAnnotatedString(
                     spans = spans,
                     fontSize = displaySize,
-                    textColor = textColor,
+                    textColor = blockTextColor,
                     linkColor = linkColor,
                     fontFamily = fontFamily,
                     overrideWeight = if (heading != null) FontWeight.Bold else null,
                     baseWeight = fontWeight,
                     onLinkClick = onLinkClick, native = native, sourceCharOffset = sourceCharOffset,
                     latinFamily = latinFamily,
-                )                val baseStyle = TextStyle(
+                )
+                val baseStyle = TextStyle(
                     letterSpacing = 0.sp,
                     fontSize = displaySize.sp,
                     fontFamily = fontFamily,
@@ -235,6 +249,7 @@ internal fun ContentBlockView(
                 }
                 var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
+                val content: @Composable () -> Unit = {
                 Text(
                     text = annotated,
                     style = baseStyle,
@@ -242,7 +257,9 @@ internal fun ContentBlockView(
                         .fillMaxWidth()
                         .run { if (idx != null && idx == ttsCurrentBlock) background(androidx.compose.ui.graphics.Color(0x4DFFEB3B), androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) else this }
                         .padding(
+                            start = if (isQuote || isCallout) 12.dp else if (native.pre) 8.dp else 0.dp,
                             top = (fontSize * (native.before ?: if (heading != null) 1.2f else paraSpacing)).dp,
+                            end = if (isCallout || native.pre) 10.dp else 0.dp,
                             bottom = (fontSize * (native.after ?: if (heading != null) 1.8f else paraSpacing)).dp,
                         )
                         .onGloballyPositioned { coordinates ->
@@ -326,6 +343,26 @@ internal fun ContentBlockView(
                         },
                     onTextLayout = { layoutResult = it }
                 )
+                }
+
+                when {
+                    native.pre -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(textColor.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) { content() }
+                    isQuote || isCallout -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .then(if (isCallout) Modifier.background(calloutBg, RoundedCornerShape(8.dp)) else Modifier),
+                    ) {
+                        Box(Modifier.width(4.dp).fillMaxHeight().background(barColor))
+                        Box(Modifier.weight(1f)) { content() }
+                    }
+                    else -> content()
+                }
             }
 
             is ContentBlock.Image -> {

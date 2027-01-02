@@ -33,13 +33,17 @@ internal fun ReaderHost(
         vm.showReviewPanel || syncDialogVisible || vm.receivingSharedBooks ||
         vm.errorMessage != null || (vm.showUpdateDialog && vm.updateInfo != null)
     val tocOnRight = settings.tocSide == "right"
-    val showDrawerOnRight = when (activeDrawer) {
+    // Keep the last selected drawer mounted while closed so closing never flips the side.
+    val shownDrawer = activeDrawer ?: ReaderDrawerSide.Toc
+    val showDrawerOnRight = when (shownDrawer) {
         ReaderDrawerSide.Toc -> tocOnRight
         ReaderDrawerSide.Bookmarks -> !tocOnRight
-        null -> tocOnRight
     }
-    LaunchedEffect(drawerState.isOpen, drawerState.isAnimationRunning) {
-        if (!drawerState.isOpen && !drawerState.isAnimationRunning && activeDrawer != null) onActiveDrawerChange(null)
+    var openNonce by remember { mutableIntStateOf(0) }
+    // Open after composition with the target direction applied. Keyed only by the
+    // request counter so state cleanup cannot cancel the open animation midway.
+    LaunchedEffect(openNonce) {
+        if (openNonce > 0) drawerState.open()
     }
     val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
 
@@ -51,7 +55,7 @@ internal fun ReaderHost(
         drawerContent = {
             ModalDrawerSheet {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    when (activeDrawer) {
+                    when (shownDrawer) {
                         ReaderDrawerSide.Bookmarks -> BookmarkDrawerContent(
                             bookmarks = vm.annotations.config?.bookmarks.orEmpty(),
                             chapters = book.chapterTitles,
@@ -92,8 +96,8 @@ internal fun ReaderHost(
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val menu = ReaderMenuActions(
-            toc = { onActiveDrawerChange(ReaderDrawerSide.Toc); scope.launch { drawerState.open() } },
-            bookmarks = { onActiveDrawerChange(ReaderDrawerSide.Bookmarks); scope.launch { drawerState.open() } },
+            toc = { onActiveDrawerChange(ReaderDrawerSide.Toc); openNonce++ },
+            bookmarks = { onActiveDrawerChange(ReaderDrawerSide.Bookmarks); openNonce++ },
             search = { vm.showSearch = true },
             statistics = { vm.openStatistics(true) },
             sync = { if (vm.github.enabled) vm.github.syncNow() else openSync() },

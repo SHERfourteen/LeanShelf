@@ -98,6 +98,21 @@ internal fun importKind(displayName: String, mimeType: String?): ImportKind {
     }
 }
 
+/** Fallback for extension-less names reported as text/plain: look for Markdown structure. */
+internal fun looksLikeMarkdownSample(sample: String): Boolean {
+    val head = sample.trimStart()
+    if (head.startsWith("---\n") || head.startsWith("---\r\n")) return true
+    var score = 0
+    for (line in sample.lineSequence().take(60)) {
+        val t = line.trim()
+        if (t.startsWith("```") || Regex("^#{1,3}\\s+\\S").containsMatchIn(t)) score += 3
+        if (t.startsWith("> [!")) score += 4
+        if (Regex("^([-+*]|\\d+\\.)\\s+\\S").containsMatchIn(t)) score += 1
+    }
+    if (sample.contains("](")) score += 2
+    return score >= 3
+}
+
 internal class LibraryImporter(private val context: Context, private val library: Library) {
     private val dataDir = context.filesDir
     private val directory = File(context.cacheDir, "imports")
@@ -113,7 +128,18 @@ internal class LibraryImporter(private val context: Context, private val library
             }
         }.getOrNull() ?: uri.lastPathSegment.orEmpty()
         val mime = runCatching { resolver.getType(uri) }.getOrNull()
-        Source(displayName.substringAfterLast('/').substringBeforeLast('.'), importKind(displayName, mime))
+        var kind = importKind(displayName, mime)
+        if (kind == ImportKind.Text && !displayName.endsWith(".txt", ignoreCase = true)) {
+            val sample = runCatching {
+                resolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(16 * 1024)
+                    val read = input.read(buffer)
+                    if (read > 0) String(buffer, 0, read, Charsets.UTF_8) else ""
+                }
+            }.getOrNull()
+            if (sample != null && looksLikeMarkdownSample(sample)) kind = ImportKind.Markdown
+        }
+        Source(displayName.substringAfterLast('/').substringBeforeLast('.'), kind)
     }
 
     private fun read(uri: Uri) = resolver.openInputStream(uri)

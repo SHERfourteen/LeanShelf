@@ -352,7 +352,7 @@ data class FullBookConfig(
 @Serializable data class NativeNote(val text:String,val href:String)
 @Serializable data class NativeStyle(
  val align:String?=null,val size:Float?=null,val line:Float?=null,val indent:Float?=null,val before:Float?=null,val after:Float?=null,val color:String?=null,val family:String?=null,val bold:Boolean=false,val italic:Boolean=false,val hidden:Boolean=false,val action:Int?=null,val text:String?=null,
- @SerialName("size_px")val sizePx:Float?=null,val inline:List<NativeInline> = emptyList(),val ruby:List<NativeRuby> = emptyList(),val table:NativeTable?=null,val list:List<NativeList> = emptyList(),@SerialName("list_depth")val listDepth:Int=0,val quote:Boolean=false,val pre:Boolean=false,
+ @SerialName("size_px")val sizePx:Float?=null,val inline:List<NativeInline> = emptyList(),val ruby:List<NativeRuby> = emptyList(),val table:NativeTable?=null,val list:List<NativeList> = emptyList(),@SerialName("list_depth")val listDepth:Int=0,val quote:Boolean=false,val callout:String?=null,val pre:Boolean=false,
  @SerialName("inset_left")val insetLeft:NativeDimension?=null,@SerialName("inset_right")val insetRight:NativeDimension?=null,
  @SerialName("padding_left")val paddingLeft:NativeDimension?=null,@SerialName("padding_right")val paddingRight:NativeDimension?=null,@SerialName("padding_top")val paddingTop:NativeDimension?=null,@SerialName("padding_bottom")val paddingBottom:NativeDimension?=null,
  @SerialName("margin_top")val marginTop:NativeDimension?=null,@SerialName("margin_bottom")val marginBottom:NativeDimension?=null,@SerialName("indent_length")val indentLength:NativeDimension?=null,

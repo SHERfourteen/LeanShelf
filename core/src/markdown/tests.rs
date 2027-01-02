@@ -261,11 +261,57 @@ fn quote_and_callout_render_with_quote_style() {
     assert_eq!(spans.len(), 1);
     assert_eq!(spans[0].text, "Title");
     assert!(matches!(&spans[0].style, InlineStyle::Bold));
+    assert!(native_style.bold);
+    assert_eq!(native_style.callout.as_deref(), Some("warning"));
     let ContentBlock::Paragraph { native_style, .. } = &book.chapters[0].blocks[1] else {
         panic!("expected callout body");
     };
     assert!(native_style.quote);
     assert_eq!(book.chapters[0].blocks[1].source_text(), "body");
+    assert_eq!(native_style.callout.as_deref(), Some("warning"));
+
+    let path = write_md("#### 四级标题\n\n> 普通引用\n> > [!tip] 提示\n> > 内层正文\n");
+    let book = open_markdown_book(&path).unwrap();
+    let blocks = &book.chapters[0].blocks;
+    let ContentBlock::Heading { native_style, .. } = &blocks[0] else {
+        panic!("expected heading");
+    };
+    assert_eq!(native_style.align.as_deref(), Some("left"));
+    assert_eq!(native_style.size, Some(1.12));
+    let texts: Vec<String> = blocks.iter().map(|b| b.source_text().to_string()).collect();
+    assert_eq!(texts[1], "普通引用");
+    assert_eq!(texts[2], "提示");
+    assert_eq!(texts[3], "内层正文");
+    let ContentBlock::Paragraph { native_style, .. } = &blocks[2] else {
+        panic!("expected nested callout title");
+    };
+    assert_eq!(native_style.callout.as_deref(), Some("tip"));
+    let ContentBlock::Paragraph {
+        native_style: body_style,
+        ..
+    } = &blocks[3]
+    else {
+        panic!("expected nested callout body");
+    };
+    assert_eq!(body_style.callout.as_deref(), Some("tip"));
+}
+
+#[test]
+fn callout_after_quote_with_blank_line_keeps_header_and_kind() {
+    let path = write_md("> 普通引用\n\n> [!note] 提示\n> 正文内容\n\n> [!warning]\n> 警告正文\n");
+    let book = open_markdown_book(&path).unwrap();
+    let blocks = &book.chapters[0].blocks;
+    let texts: Vec<String> = blocks.iter().map(|b| b.source_text().to_string()).collect();
+    assert_eq!(
+        texts,
+        vec!["普通引用", "提示", "正文内容", "Warning", "警告正文"]
+    );
+    assert!(blocks.iter().all(|b| !b.source_text().contains("[!")));
+    let kinds: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| b.native_style().callout)
+        .collect();
+    assert_eq!(kinds, vec!["note", "note", "warning", "warning"]);
 }
 
 #[test]

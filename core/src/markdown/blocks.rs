@@ -780,6 +780,11 @@ fn render_block(block: Block, base_dir: &Path, ctx: &mut ParseContext, out: &mut
             let style = NativeStyle {
                 pre: true,
                 family: Some("monospace".to_string()),
+                size: Some(0.92),
+                indent: Some(0.0),
+                line: Some(1.35),
+                before: Some(0.7),
+                after: Some(0.7),
                 ..Default::default()
             };
             out.push(MdNode::Paragraph {
@@ -952,33 +957,32 @@ fn hex_value(byte: u8) -> Option<u8> {
 }
 
 fn render_quote(lines: &[String], ctx: &mut ParseContext, out: &mut Vec<MdNode>) {
-    if lines.is_empty() {
-        return;
-    }
-    if let Some(pos) = lines.iter().position(|l| !l.trim().is_empty()) {
-        if let Some(title) = parse_callout(lines[pos].trim()) {
-            let title_span = TextSpan {
-                text: title,
-                style: InlineStyle::Bold,
-                link_url: None,
-                correction: None,
-            };
-            out.push(MdNode::Paragraph {
-                spans: vec![title_span],
-                inline: Vec::new(),
-                style: Box::new(quote_style()),
-            });
-            render_quote_body(&lines[pos + 1..], ctx, out);
-            return;
-        }
-    }
-    render_quote_body(lines, ctx, out);
+    render_quote_body(lines, ctx, out, None);
 }
 
-fn parse_callout(line: &str) -> Option<String> {
+fn push_callout_title(title: String, kind: &str, out: &mut Vec<MdNode>) {
+    let title_span = TextSpan {
+        text: title,
+        style: InlineStyle::Bold,
+        link_url: None,
+        correction: None,
+    };
+    let mut style = quote_style();
+    style.callout = Some(kind.to_string());
+    style.bold = true;
+    style.before = Some(0.6);
+    style.after = Some(0.2);
+    out.push(MdNode::Paragraph {
+        spans: vec![title_span],
+        inline: Vec::new(),
+        style: Box::new(style),
+    });
+}
+
+fn parse_callout(line: &str) -> Option<(String, String)> {
     let rest = line.strip_prefix("[!")?;
     let close = rest.find(']')?;
-    let kind = rest[..close].trim();
+    let kind = rest[..close].trim().to_ascii_lowercase();
     if kind.is_empty() {
         return None;
     }
@@ -987,46 +991,107 @@ fn parse_callout(line: &str) -> Option<String> {
         after = stripped.trim_start();
     }
     let title = if after.is_empty() {
-        kind.to_string()
+        let mut chars = kind.chars();
+        match chars.next() {
+            Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+            None => kind.clone(),
+        }
     } else {
         after.to_string()
     };
-    Some(title)
+    Some((kind, title))
 }
 
-fn render_quote_body(lines: &[String], ctx: &mut ParseContext, out: &mut Vec<MdNode>) {
+fn render_quote_body(
+    lines: &[String],
+    ctx: &mut ParseContext,
+    out: &mut Vec<MdNode>,
+    callout: Option<&str>,
+) {
     let mut group: Vec<String> = Vec::new();
-    for line in lines {
+    let mut pos = 0;
+    while pos < lines.len() {
+        let line = &lines[pos];
+        if line.trim_start().starts_with('>') {
+            if !group.is_empty() {
+                render_plain_group(&group, ctx, out, callout);
+                group.clear();
+            }
+            let mut nested = Vec::new();
+            while pos < lines.len() {
+                let Some(stripped) = lines[pos].trim_start().strip_prefix('>') else {
+                    break;
+                };
+                nested.push(stripped.strip_prefix(' ').unwrap_or(stripped).to_string());
+                pos += 1;
+            }
+            render_quote(&nested, ctx, out);
+            continue;
+        }
         if line.trim().is_empty() {
             if !group.is_empty() {
-                flush_quote_group(&group, ctx, out);
+                render_plain_group(&group, ctx, out, callout);
                 group.clear();
             }
         } else {
             group.push(line.clone());
         }
+        pos += 1;
     }
     if !group.is_empty() {
-        flush_quote_group(&group, ctx, out);
+        render_plain_group(&group, ctx, out, callout);
     }
 }
 
-fn flush_quote_group(group: &[String], ctx: &mut ParseContext, out: &mut Vec<MdNode>) {
+fn render_plain_group(
+    group: &[String],
+    ctx: &mut ParseContext,
+    out: &mut Vec<MdNode>,
+    callout: Option<&str>,
+) {
+    // Tokenizer merges adjacent quotes separated by blank lines into one block,
+    // so each non-blank group may start a new callout header.
+    if let Some((kind, title)) = parse_callout(group[0].trim()) {
+        push_callout_title(title, &kind, out);
+        if group.len() > 1 {
+            render_quote_body(&group[1..], ctx, out, Some(&kind));
+        }
+        return;
+    }
+    flush_quote_group(group, ctx, out, callout);
+}
+
+fn flush_quote_group(
+    group: &[String],
+    ctx: &mut ParseContext,
+    out: &mut Vec<MdNode>,
+    callout: Option<&str>,
+) {
     let raw = join_paragraph_lines(group);
     if raw.trim().is_empty() {
         return;
     }
     let InlineResult { spans, inline } = inline::parse_inline(&raw, ctx);
+    let mut style = quote_style();
+    if let Some(kind) = callout {
+        style.callout = Some(kind.to_string());
+        style.before = Some(0.1);
+        style.after = Some(0.6);
+    } else {
+        style.before = Some(0.3);
+        style.after = Some(0.3);
+    }
     out.push(MdNode::Paragraph {
         spans,
         inline,
-        style: Box::new(quote_style()),
+        style: Box::new(style),
     });
 }
 
 fn quote_style() -> NativeStyle {
     NativeStyle {
         quote: true,
+        indent: Some(0.0),
         ..Default::default()
     }
 }

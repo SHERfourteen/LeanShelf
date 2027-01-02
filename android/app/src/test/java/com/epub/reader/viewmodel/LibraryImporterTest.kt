@@ -66,6 +66,8 @@ class LibraryImporterTest {
 
     @Test fun markdownDocumentsStageAsMarkdownAndAreNotTreatedAsTxt() {
         assertEquals(ImportKind.Markdown, importKind("notes.md", null))
+        assertEquals(ImportKind.Markdown, importKind("notes.md", "text/plain"))
+        assertEquals(ImportKind.Markdown, importKind("notes.markdown", "text/plain"))
         assertEquals(ImportKind.Markdown, importKind("Notes.MARKDOWN", "application/octet-stream"))
         assertEquals(ImportKind.Markdown, importKind("42", "text/markdown"))
         assertEquals(ImportKind.Markdown, importKind("42", "text/x-markdown"))
@@ -73,6 +75,12 @@ class LibraryImporterTest {
         assertEquals(ImportKind.Text, importKind("42", "text/plain"))
         assertEquals(ImportKind.Epub, importKind("book.epub", "application/epub+zip"))
         assertEquals(ImportKind.Epub, importKind("book", null))
+    }
+
+    @Test fun markdownStructureSniffSeparatesMarkdownFromPlainText() {
+        assertTrue(looksLikeMarkdownSample("---\ntitle: 测试\n---\n# 标题\n正文"))
+        assertTrue(looksLikeMarkdownSample("# 第一章\n正文\n## 小节\n更多"))
+        assertFalse(looksLikeMarkdownSample("第一章 普通文本\n这是一段普通的小说内容，没有 Markdown 结构。"))
     }
 
     @Test fun textEditorOwnsOnlyTheCopyItExplicitlyAccepts() = runBlocking {
