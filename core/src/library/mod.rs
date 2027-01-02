@@ -55,16 +55,6 @@ fn file_hash(path: &str) -> Option<String> {
     crate::file_hash(path).ok()
 }
 
-/// ZIP archives (EPUB) begin with the "PK" magic; anything else is Markdown.
-fn has_zip_magic(path: &Path) -> bool {
-    use std::io::Read;
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
-    let mut magic = [0u8; 4];
-    file.read_exact(&mut magic).is_ok() && &magic[..2] == b"PK"
-}
-
 enum ImportSource<'a> {
     File(&'a str, Option<&'a crate::epub::EpubBook>),
     Bytes(&'a [u8]),
@@ -231,13 +221,14 @@ impl Library {
         {
             return Err("Book exceeds 1 GiB".into());
         }
+        // Only explicit Markdown extensions take the native path; anything
+        // else must be a real EPUB archive or the import is rejected.
         let is_markdown = source
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
-            })
-            || !has_zip_magic(source);
+            });
         let book = if is_markdown {
             crate::markdown::open_markdown_book(source)?
         } else {
@@ -1192,7 +1183,7 @@ mod tests {
         let root = dir.path().to_str().unwrap();
         let mut library = Library::default();
         let source = dir.path().join("selected.epub");
-        // Non-ZIP sources are parsed as Markdown; an empty file is still invalid.
+        // An invalid EPUB is rejected before publishing a catalog entry.
         std::fs::write(&source, b"").unwrap();
         assert!(library.import_epub(root, &source, None, 0, None).is_err());
         assert!(Library::load_from(root).unwrap().books.is_empty());
@@ -1214,6 +1205,27 @@ mod tests {
         assert_eq!((same.last_block, same.last_char_offset), (1, 2));
         assert_eq!(library.books.len(), 1);
         assert!(!book.chapter(0).unwrap().blocks.is_empty());
+    }
+
+    #[test]
+    fn markdown_import_requires_markdown_extension_and_registers_managed_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        let mut library = Library::default();
+        let source = dir.path().join("notes.md");
+        std::fs::write(&source, "# 标题\n\n第一段正文。\n").unwrap();
+        let (entry, book) = library.import_epub(root, &source, None, 0, None).unwrap();
+        assert_eq!(book.chapters.len(), 1);
+        assert!(entry.path.ends_with(".epub"));
+        assert!(Path::new(&entry.path).is_file());
+        assert!(!entry.title.trim().is_empty());
+        // The same Markdown bytes under an .epub name are not a valid EPUB.
+        let disguised = dir.path().join("disguised.epub");
+        std::fs::copy(&source, &disguised).unwrap();
+        assert!(library
+            .import_epub(root, &disguised, None, 0, None)
+            .is_err());
+        assert_eq!(library.books.len(), 1);
     }
 
     #[test]

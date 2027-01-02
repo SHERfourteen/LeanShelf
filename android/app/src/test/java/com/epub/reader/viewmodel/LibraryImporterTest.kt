@@ -64,6 +64,17 @@ class LibraryImporterTest {
         assertEquals(0, summary.failures)
     }
 
+    @Test fun markdownDocumentsStageAsMarkdownAndAreNotTreatedAsTxt() {
+        assertEquals(ImportKind.Markdown, importKind("notes.md", null))
+        assertEquals(ImportKind.Markdown, importKind("Notes.MARKDOWN", "application/octet-stream"))
+        assertEquals(ImportKind.Markdown, importKind("42", "text/markdown"))
+        assertEquals(ImportKind.Markdown, importKind("42", "text/x-markdown"))
+        assertEquals(ImportKind.Text, importKind("chapter.txt", "text/plain"))
+        assertEquals(ImportKind.Text, importKind("42", "text/plain"))
+        assertEquals(ImportKind.Epub, importKind("book.epub", "application/epub+zip"))
+        assertEquals(ImportKind.Epub, importKind("book", null))
+    }
+
     @Test fun textEditorOwnsOnlyTheCopyItExplicitlyAccepts() = runBlocking {
         val source = temp.newFile("original.txt").apply { writeText("chapter") }
         val directory = temp.newFolder()

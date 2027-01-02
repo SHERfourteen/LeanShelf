@@ -83,12 +83,27 @@ internal class ImportSummary {
 
 internal typealias OpenTextDocument = (file: File, title: String, onClose: () -> Unit) -> Unit
 
+internal enum class ImportKind { Text, Markdown, Epub }
+
+/** Decides how a picked document is handled; extensions win over provider MIME hints. */
+internal fun importKind(displayName: String, mimeType: String?): ImportKind {
+    val name = displayName.lowercase()
+    val mime = mimeType?.trim()?.lowercase()
+    return when {
+        name.endsWith(".md") || name.endsWith(".markdown") -> ImportKind.Markdown
+        name.endsWith(".txt") -> ImportKind.Text
+        mime == "text/markdown" || mime == "text/x-markdown" -> ImportKind.Markdown
+        mime == "text/plain" -> ImportKind.Text
+        else -> ImportKind.Epub
+    }
+}
+
 internal class LibraryImporter(private val context: Context, private val library: Library) {
     private val dataDir = context.filesDir
     private val directory = File(context.cacheDir, "imports")
     private val resolver get() = context.contentResolver
 
-    private data class Source(val title: String, val text: Boolean)
+    private data class Source(val title: String, val kind: ImportKind)
 
     private suspend fun describe(uri: Uri) = withContext(Dispatchers.IO) {
         val column = OpenableColumns.DISPLAY_NAME
@@ -97,8 +112,8 @@ internal class LibraryImporter(private val context: Context, private val library
                 if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(column)) else null
             }
         }.getOrNull() ?: uri.lastPathSegment.orEmpty()
-        val text = displayName.endsWith(".txt", true) || runCatching { resolver.getType(uri) }.getOrNull() == "text/plain"
-        Source(displayName.substringAfterLast('/').substringBeforeLast('.'), text)
+        val mime = runCatching { resolver.getType(uri) }.getOrNull()
+        Source(displayName.substringAfterLast('/').substringBeforeLast('.'), importKind(displayName, mime))
     }
 
     private fun read(uri: Uri) = resolver.openInputStream(uri)
@@ -111,8 +126,13 @@ internal class LibraryImporter(private val context: Context, private val library
         epub: suspend (File) -> Unit,
     ) {
         val staged = StagedImport(directory)
-        staged.useSource(if (source.text) "txt" else "epub", { read(uri) }) { file ->
-            if (source.text) {
+        val extension = when (source.kind) {
+            ImportKind.Text -> "txt"
+            ImportKind.Markdown -> "md"
+            ImportKind.Epub -> "epub"
+        }
+        staged.useSource(extension, { read(uri) }) { file ->
+            if (source.kind == ImportKind.Text) {
                 text(file, source.title) { file.delete() }
                 staged.handOff()
             } else epub(file)
@@ -170,7 +190,7 @@ internal class LibraryImporter(private val context: Context, private val library
                 progress(index + 1)
                 summary.attempt {
                     val source = describe(uri)
-                    if (source.text && uris.size > 1) {
+                    if (source.kind == ImportKind.Text && uris.size > 1) {
                         summary.skippedText++
                         return@attempt
                     }
