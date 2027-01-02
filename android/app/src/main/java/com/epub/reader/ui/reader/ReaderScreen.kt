@@ -443,7 +443,7 @@ internal fun ReaderScreen(
                     text = "${(overallProgress * 100).roundToInt()}%",
                     color = appearance.ink.copy(alpha = 0.85f),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 2.dp),
                 )

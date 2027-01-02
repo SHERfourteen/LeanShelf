@@ -78,7 +78,7 @@ internal fun ImmersiveStatusBadge(
             text = text,
             color = textColor.copy(alpha = 0.85f),
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Black,
             maxLines = 1,
         )
         BatteryGlyph(
@@ -127,7 +127,7 @@ private fun BatteryGlyph(
             val paint = Paint().apply {
                 isAntiAlias = true
                 typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    Typeface.create(Typeface.DEFAULT, 800, false)
+                    Typeface.create(Typeface.DEFAULT, 900, false)
                 } else {
                     Typeface.DEFAULT_BOLD
                 }
