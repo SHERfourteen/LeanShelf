@@ -78,7 +78,8 @@ data class ChapterDto(
 data class TocEntryDto(
     val title: String,
     val chapterIndex: Int,
-    val level: Int = 1
+    val level: Int = 1,
+    val block: Int? = null
 )
 
 @Serializable

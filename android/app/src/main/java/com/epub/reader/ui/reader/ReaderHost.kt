@@ -89,8 +89,9 @@ internal fun ReaderHost(
                                 bookTitle = book.title,
                                 coverData = book.coverData,
                                 bookmarkedChapters = vm.annotations.config?.bookmarks.orEmpty().map { it.chapter }.toSet(),
-                                onSelectChapter = { idx ->
-                                    vm.goToChapter(idx)
+                                chapterLengths = book.chapterCharLengths,
+                                onSelectChapter = { idx, block ->
+                                    vm.goToPosition(idx, block ?: 0, 0, scalarOffset = true)
                                     closeDrawer()
                                 },
                             )

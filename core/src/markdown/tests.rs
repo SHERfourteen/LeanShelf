@@ -44,6 +44,19 @@ fn frontmatter_extracts_title_author_and_is_not_body() {
 }
 
 #[test]
+fn toc_h2_entries_point_at_their_own_block_offset() {
+    let path = write_md(
+        "# 第一章\n\n正文一\n\n## 小节一\n内容\n\n## 小节二\n更多\n\n# 第二章\n\n## 小节三\n结尾\n",
+    );
+    let book = open_markdown_book(&path).unwrap();
+    for entry in book.toc.iter().filter(|e| e.level == 2) {
+        let block = entry.block.expect("H2 entry must carry block offset");
+        let text = book.chapters[entry.chapter_index].blocks[block].source_text();
+        assert_eq!(text, entry.title);
+    }
+}
+
+#[test]
 fn toc_exposes_h2_subsections_under_h1_chapters() {
     let path =
         write_md("# 第一章\n\n## 小节一\n正文\n## 小节二\n更多\n# 第二章\n\n## 小节三\n结尾\n");

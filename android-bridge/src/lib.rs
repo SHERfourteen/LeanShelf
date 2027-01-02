@@ -269,6 +269,7 @@ fn book_metadata(book: &EpubBook) -> String {
             "title": t.title,
             "chapterIndex": t.chapter_index,
             "level": t.level,
+            "block": t.block,
         })).collect::<Vec<_>>(),
         "hasCover": book.cover_data.is_some(),
         "chapterReviews": chapter_reviews,

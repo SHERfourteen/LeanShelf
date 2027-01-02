@@ -140,7 +140,7 @@ fn build_chapters(
     let mut toc: Vec<TocEntry> = Vec::new();
     match split_level {
         None => {
-            for node in &nodes {
+            for (block, node) in nodes.iter().enumerate() {
                 if let MdNode::Heading {
                     level: 2, spans, ..
                 } = node
@@ -156,6 +156,7 @@ fn build_chapters(
                             title,
                             chapter_index: 0,
                             level: 2,
+                            block: Some(block),
                         });
                     }
                 }
@@ -185,6 +186,7 @@ fn build_chapters(
                         title: title.clone(),
                         chapter_index: chapters.len(),
                         level: 1,
+                        block: None,
                     });
                     current_title = Some(title);
                 } else {
@@ -204,6 +206,7 @@ fn build_chapters(
                                     title: sub,
                                     chapter_index: chapters.len(),
                                     level: 2,
+                                    block: Some(current_nodes.len()),
                                 });
                             }
                         }
@@ -231,6 +234,7 @@ fn build_chapters(
                 title: chapter.title.clone(),
                 chapter_index: index,
                 level: 1,
+                block: None,
             })
             .collect();
     }

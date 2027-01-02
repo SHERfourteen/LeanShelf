@@ -84,6 +84,9 @@ pub struct TocEntry {
     /// Heading depth (1 = top-level chapter, 2 = subsection).
     #[serde(default)]
     pub level: u8,
+    /// Block index of the heading within [chapter_index] (H2 jump target).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<usize>,
 }
 
 impl ContentBlock {

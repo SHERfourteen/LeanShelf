@@ -388,6 +388,7 @@ impl EpubBook {
                         title: title.clone(),
                         chapter_index: slots.len(),
                         level: 1,
+                        block: None,
                     });
                 }
                 slots.push(Slot {
@@ -420,6 +421,7 @@ impl EpubBook {
                         title: s.title.clone(),
                         chapter_index: i,
                         level: 1,
+                        block: None,
                     })
                     .collect();
             }

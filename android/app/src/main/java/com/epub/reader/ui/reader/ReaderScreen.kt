@@ -154,6 +154,8 @@ internal fun ReaderScreen(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val statusBarHeightDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val sysGestureLeftPx = WindowInsets.systemGestures.getLeft(density, layoutDirection)
+    val sysGestureRightPx = WindowInsets.systemGestures.getRight(density, layoutDirection)
     val tocOnRight = settings.tocSide == "right"
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
     fun immersiveStatusText() = SimpleDateFormat("HH:mm", I18n.locale).format(Date())
@@ -198,12 +200,16 @@ internal fun ReaderScreen(
                             }
                         }
                     }
-                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null) {
+                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null, sysGestureLeftPx, sysGestureRightPx) {
                         if (covered || selection.selectionMenuVisible || textSelection != null) return@pointerInput
                         val openThresholdPx = 48.dp.toPx()
                         val slopPx = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val exclusionPx = maxOf(24.dp.toPx(), maxOf(sysGestureLeftPx, sysGestureRightPx).toFloat())
+                            if (isTocSwipeStartExcluded(down.position.x, size.width.toFloat(), exclusionPx)) {
+                                return@awaitEachGesture
+                            }
                             var gesture = TocSwipeGestureState()
                             while (gesture.tracking && !gesture.triggered) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)

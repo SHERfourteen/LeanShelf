@@ -27,6 +27,13 @@ internal data class TocSwipeGestureUpdate(
     val openToc: Boolean,
 )
 
+/** Protect the system back-gesture strip on both screen edges. */
+internal fun isTocSwipeStartExcluded(
+    downX: Float,
+    width: Float,
+    exclusionPx: Float,
+): Boolean = downX < exclusionPx || downX > width - exclusionPx
+
 /** Pure horizontal swipe reduction in either direction; vertical scroll dominance cancels. */
 internal fun reduceTocSwipeGesture(
     state: TocSwipeGestureState,

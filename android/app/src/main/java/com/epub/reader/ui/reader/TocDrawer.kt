@@ -52,10 +52,11 @@ fun TocDrawerContent(
     currentChapter: Int,
     chapterProgress: List<Float> = emptyList(),
     language: String,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (Int, Int?) -> Unit,
     bookTitle: String = "",
     coverData: ByteArray? = null,
     bookmarkedChapters: Set<Int> = emptySet(),
+    chapterLengths: List<Int> = emptyList(),
 ) {
     @Suppress("UNUSED_VARIABLE")
     val langVersion = I18n.version
@@ -71,7 +72,14 @@ fun TocDrawerContent(
         listState.animateScrollToItem(currentIndex)
     }
 
-    val overallFraction = (chapterProgress.take(chapterCount).average().takeIf { !it.isNaN() } ?: 0.0).toFloat().coerceIn(0f, 1f)
+    // Weight chapter progress by character length: a 3-line preface and a 50k-word
+    // finale must not contribute equally to overall reading progress.
+    val weights = (0 until chapterCount).map { i -> chapterLengths.getOrElse(i) { 1 }.coerceAtLeast(1).toLong() }
+    val totalWeight = weights.sum().coerceAtLeast(1L)
+    val overallFraction = (0 until chapterCount).sumOf { i ->
+        val frac = chapterProgress.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+        (frac * weights[i]).toDouble()
+    }.toFloat() / totalWeight
     val currentFrac = chapterProgress.getOrElse(currentChapter) {
         if (currentChapter > 0) 1f else 0f
     }.coerceIn(0f, 1f)
@@ -149,7 +157,7 @@ fun TocDrawerContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = I18n.tf2("toc.summary", chapterCount.toString(), "${(currentFrac * 100).roundToInt()}%"),
+                            text = I18n.tf2("toc.summary", chapterCount.toString(), "${(overallFraction * 100).roundToInt()}%"),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -174,10 +182,12 @@ fun TocDrawerContent(
                     .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(overallFraction.coerceAtLeast(0.04f))
-                        .background(AccentBlue),
-                )
+                if (overallFraction > 0f) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(overallFraction.coerceIn(0f, 1f))
+                            .background(AccentBlue),
+                    )
+                }
             }
 
             LazyColumn(
@@ -197,7 +207,7 @@ fun TocDrawerContent(
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 1.dp, bottom = 1.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onSelectChapter(chapterIdx) }
+                                .clickable { onSelectChapter(chapterIdx, entry.block) }
                                 .heightIn(min = 32.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -218,7 +228,7 @@ fun TocDrawerContent(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectChapter(chapterIdx) }
+                                .clickable { onSelectChapter(chapterIdx, null) }
                                 .background(if (isSelected) AccentBlue.copy(alpha = 0.10f) else Color.Transparent),
                         ) {
                             Row(

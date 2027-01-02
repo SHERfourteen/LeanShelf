@@ -25,6 +25,15 @@ class TocSwipeLogicTest {
         return last.copy(openToc = last.openToc && opens == 1)
     }
 
+    @Test fun systemBackStripIsProtectedOnBothEdges() {
+        assertTrue(isTocSwipeStartExcluded(0f, 400f, 24f))
+        assertTrue(isTocSwipeStartExcluded(23.9f, 400f, 24f))
+        assertFalse(isTocSwipeStartExcluded(24f, 400f, 24f))
+        assertFalse(isTocSwipeStartExcluded(376f, 400f, 24f))
+        assertTrue(isTocSwipeStartExcluded(376.1f, 400f, 24f))
+        assertTrue(isTocSwipeStartExcluded(400f, 400f, 24f))
+    }
+
     @Test fun horizontalSwipeTriggersInEitherDirectionRegardlessOfDrawerSide() {
         assertTrue(swipe(false, 20f to 1f, 28f to 2f).openToc)
         assertTrue(swipe(false, -20f to -1f, -28f to -2f).openToc)

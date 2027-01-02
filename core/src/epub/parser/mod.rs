@@ -317,6 +317,7 @@ impl EpubBook {
                     title: chapter_title,
                     chapter_index: chapter_idx,
                     level: 1,
+                    block: None,
                 });
             }
         }
@@ -359,6 +360,7 @@ impl EpubBook {
                     title: ch.title.clone(),
                     chapter_index: i,
                     level: 1,
+                    block: None,
                 })
                 .collect();
         }
