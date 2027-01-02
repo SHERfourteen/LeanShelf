@@ -446,6 +446,8 @@
   "ui.sort_recent": "按最近打开排序",
   "ui.continue": "继续阅读",
   "ui.import": "导入书籍",
+  "ui.import_files": "选择文件",
+  "ui.import_folder": "选择文件夹",
   "ui.empty_hint": "导入 EPUB 或 TXT，开始阅读。",
   "ui.no_results": "没有找到匹配的书籍",
   "ui.clear_search": "清除搜索",

@@ -2,6 +2,7 @@ package com.zhongbai233.epub.reader.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.zhongbai233.epub.reader.RustBridge
 import com.zhongbai233.epub.reader.i18n.I18n
@@ -111,6 +112,44 @@ internal fun looksLikeMarkdownSample(sample: String): Boolean {
     }
     if (sample.contains("](")) score += 2
     return score >= 3
+}
+
+/** Supported extensions when importing a whole folder via SAF ACTION_OPEN_DOCUMENT_TREE. */
+internal val FOLDER_IMPORT_EXTENSIONS = setOf("epub", "md", "markdown", "txt")
+
+/** Recursively collect document Uris under a SAF tree Uri (bounded to avoid hangs). */
+internal fun collectFolderUris(context: Context, treeUri: Uri, limit: Int = 500): List<Uri> {
+    val result = ArrayList<Uri>()
+    val stack = ArrayDeque<String>()
+    stack.add(DocumentsContract.getTreeDocumentId(treeUri))
+    val cols = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+    )
+    while (stack.isNotEmpty() && result.size < limit) {
+        val parentId = stack.removeFirst()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val cursor = runCatching {
+            context.contentResolver.query(children, cols, null, null, null)
+        }.getOrNull() ?: continue
+        cursor.use { c ->
+            while (c.moveToNext() && result.size < limit) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: id
+                val mime = c.getString(2)
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    stack.addLast(id)
+                } else {
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in FOLDER_IMPORT_EXTENSIONS) {
+                        result.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, id))
+                    }
+                }
+            }
+        }
+    }
+    return result
 }
 
 internal class LibraryImporter(private val context: Context, private val library: Library) {

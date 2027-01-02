@@ -568,6 +568,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun importFolderFromTree(treeUri: Uri) = viewModelScope.launch {
+        val uris = withContext(Library.disk) {
+            collectFolderUris(context, treeUri)
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(context, I18n.t("ui.no_results"), Toast.LENGTH_SHORT).show()
+        } else {
+            importBooksFromUris(uris)
+        }
+    }
+
     fun openFromUri(uri: Uri) = opener.run {
         importer.open(uri, textImport::open) { opener.open(it) }
     }

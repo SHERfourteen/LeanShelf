@@ -41,7 +41,7 @@ internal fun LibraryHost(
     val book = vm.currentBook
     val exports = rememberReaderExports(vm)
     BookExportDialog(exports)
-    // SAF 文件选择器：支持一次选择多本 EPUB。单个 TXT 仍走 TXT 导入流程。
+    // SAF 文件选择器：支持一次选择多本 EPUB/Markdown；文件夹选择器支持整目录批量导入。
     val filePicker =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -49,6 +49,10 @@ internal fun LibraryHost(
             if (uris.isNotEmpty()) {
                 vm.importBooksFromUris(uris)
             }
+        }
+    val folderPicker =
+        rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree != null) vm.importFolderFromTree(tree)
         }
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha=if(book==null || motion.showShelf) 1f else 0f }.then(if(book!=null) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -99,6 +103,7 @@ internal fun LibraryHost(
                             arrayOf("application/epub+zip", "application/epub", "*/*")
                         )
                     },
+                    onOpenFolderPicker = { folderPicker.launch(null) },
                     onOpenBook = { uri, chapter ->
                         motion.open(uri,reducedMotion) { vm.openFromPath(uri, chapter) }
                     },

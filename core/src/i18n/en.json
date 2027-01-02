@@ -446,6 +446,8 @@
   "ui.sort_recent": "Sort by last opened",
   "ui.continue": "Continue reading",
   "ui.import": "Import books",
+  "ui.import_files": "Select files",
+  "ui.import_folder": "Select folder",
   "ui.empty_hint": "Import an EPUB or TXT file to start reading.",
   "ui.no_results": "No matching books",
   "ui.clear_search": "Clear search",

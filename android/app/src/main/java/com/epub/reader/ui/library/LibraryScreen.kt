@@ -84,6 +84,7 @@ fun LibraryScreen(
     onSearchActiveChange: (Boolean) -> Unit = {},
     coverCache: Map<String, ByteArray?>,
     onOpenFilePicker: () -> Unit,
+    onOpenFolderPicker: () -> Unit,
     onOpenBook: (String, Int) -> Unit,
     onRemoveBook: (String) -> Unit,
     onExportBooks: (List<String>) -> Unit = {},
@@ -147,6 +148,7 @@ fun LibraryScreen(
     var showTagManager by rememberSaveable { mutableStateOf(false) }
     var showShelfManager by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showImportMenu by remember { mutableStateOf(false) }
     var manageCategoriesRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(taxonomy.shelves) {
         if (shelfFilter?.let { id -> taxonomy.shelves.none { it.id == id } } == true) shelfFilter = null
@@ -271,8 +273,14 @@ fun LibraryScreen(
                     IconButton(onClick = { onSearchActiveChange(true) }) {
                         Icon(Icons.Default.Search, I18n.t("ui.search_books"))
                     }
-                    IconButton(onClick = onOpenFilePicker) {
-                        Icon(Icons.Default.Add, I18n.t("ui.import"))
+                    Box {
+                        IconButton(onClick = { showImportMenu = true }) {
+                            Icon(Icons.Default.Add, I18n.t("ui.import"))
+                        }
+                        DropdownMenu(showImportMenu, { showImportMenu = false }) {
+                            DropdownMenuItem(text = { Text(I18n.t("ui.import_files")) }, onClick = { showImportMenu = false; onOpenFilePicker() })
+                            DropdownMenuItem(text = { Text(I18n.t("ui.import_folder")) }, onClick = { showImportMenu = false; onOpenFolderPicker() })
+                        }
                     }
                     Box {
                         IconButton(onClick = { showMore = true }) {
