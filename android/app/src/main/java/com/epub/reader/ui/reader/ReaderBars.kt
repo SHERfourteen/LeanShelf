@@ -12,10 +12,12 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.zhongbai233.epub.reader.i18n.I18n
 import kotlinx.coroutines.launch
+
+internal enum class ReaderPanelGroup { Display, Find, Annotate, Sync }
 
 /** Horizontal, semi-transparent floating reader panel shown on a single page tap. */
 @Composable
@@ -48,8 +52,8 @@ internal fun ReaderBottomPanel(
     syncingProgress: Boolean,
     onClosePanel: () -> Unit,
     modifier: Modifier = Modifier,
-    moreMenuOpen: Boolean = false,
-    onMoreMenuChange: (Boolean) -> Unit = {},
+    openGroup: ReaderPanelGroup? = null,
+    onOpenGroupChange: (ReaderPanelGroup?) -> Unit = {},
     onOpenMoreSettings: () -> Unit = {},
 ) {
     Surface(
@@ -72,19 +76,44 @@ internal fun ReaderBottomPanel(
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ReaderPanelItem(Modifier.weight(1f), if (readerNight) Icons.Default.LightMode else Icons.Default.DarkMode,
-                    I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { onToggleDayNight() }
-                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Palette, I18n.t("settings.appearance_title")) { onClosePanel(); onOpenSettings() }
-                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Tune, I18n.t("settings.more")) { onClosePanel(); onOpenMoreSettings() }
+                val dismiss: () -> Unit = { onOpenGroupChange(null) }
+                val act: (() -> Unit) -> Unit = { action -> onOpenGroupChange(null); onClosePanel(); action() }
                 Box(Modifier.weight(1f)) {
-                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { onMoreMenuChange(true) }
-                    DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { onMoreMenuChange(false) }) {
+                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Palette, I18n.t("reader.group_display")) {
+                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Display) null else ReaderPanelGroup.Display)
+                    }
+                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Display, onDismissRequest = dismiss) {
+                        DropdownMenuItem(text = { Text(I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode"), maxLines = 1) },
+                            onClick = { dismiss(); onToggleDayNight() })
+                        DropdownMenuItem(text = { Text(I18n.t("settings.appearance_title"), maxLines = 1) }, onClick = { act(onOpenSettings) })
+                        DropdownMenuItem(text = { Text(I18n.t("settings.more"), maxLines = 1) }, onClick = { act(onOpenMoreSettings) })
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Search, I18n.t("reader.group_find")) {
+                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Find) null else ReaderPanelGroup.Find)
+                    }
+                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Find, onDismissRequest = dismiss) {
+                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { act(onToggleSearch) })
+                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { act(onShowStatistics) })
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Edit, I18n.t("reader.group_annotate")) {
+                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Annotate) null else ReaderPanelGroup.Annotate)
+                    }
+                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Annotate, onDismissRequest = dismiss) {
+                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), maxLines = 1) }, onClick = { act(onShowAnnotations) })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { act(onOpenCorrection) })
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Sync, I18n.t("reader.group_sync")) {
+                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Sync) null else ReaderPanelGroup.Sync)
+                    }
+                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Sync, onDismissRequest = dismiss) {
                         DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), maxLines = 1) },
-                            enabled = !syncingProgress, onClick = { onMoreMenuChange(false); onClosePanel(); onSyncProgress() })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onToggleSearch() })
-                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onShowStatistics() })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onOpenCorrection() })
-                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onShowAnnotations() })
+                            enabled = !syncingProgress, onClick = { act(onSyncProgress) })
                     }
                 }
             }

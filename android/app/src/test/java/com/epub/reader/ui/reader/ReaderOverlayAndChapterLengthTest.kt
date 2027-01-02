@@ -83,16 +83,16 @@ class ReaderOverlayAndChapterLengthTest {
         assertFalse(shouldKeepReaderControlsVisible(false, false, false, false))
     }
 
-    @Test fun moreMenuOpenDoesNotChangeToggleSemantics() {
+    @Test fun panelGroupDoesNotChangeToggleSemantics() {
         val controls = ReaderControls()
-        controls.moreMenuOpen = true
-        assertTrue(controls.moreMenuOpen)
+        controls.panelGroup = ReaderPanelGroup.Display
+        assertEquals(ReaderPanelGroup.Display, controls.panelGroup)
         controls.toggle()
         assertTrue(controls.visible)
-        controls.moreMenuOpen = false
+        controls.panelGroup = null
         controls.toggle()
         assertFalse(controls.visible)
-        controls.moreMenuOpen = true
+        controls.panelGroup = ReaderPanelGroup.Sync
         controls.panel = ReaderPreferencePanel.Display
         controls.toggle()
         assertFalse(controls.visible)

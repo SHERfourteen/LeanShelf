@@ -38,7 +38,7 @@ internal enum class ReaderPreferencePanel { Display, MoreSettings, Correction }
 internal class ReaderControls {
     var visible by mutableStateOf(false)
     var menuOpen by mutableStateOf(false)
-    var moreMenuOpen by mutableStateOf(false)
+    var panelGroup by mutableStateOf<ReaderPanelGroup?>(null)
     var interaction by mutableLongStateOf(0L)
     var touching by mutableStateOf(false)
     var panel by mutableStateOf<ReaderPreferencePanel?>(null)
@@ -107,9 +107,9 @@ internal fun ReaderControls.Effects(
     )
     SideEffect { onPageVisibilityChange(firstContentVisible && !introductionRequested && !covered) }
     LaunchedEffect(visible) {
-        if (!visible) moreMenuOpen = false
+        if (!visible) panelGroup = null
     }
-    val keepVisible = shouldKeepReaderControlsVisible(visible, covered, touching, moreMenuOpen)
+    val keepVisible = shouldKeepReaderControlsVisible(visible, covered, touching, panelGroup != null)
     LaunchedEffect(visible, interaction, keepVisible) {
         if (visible && !keepVisible) {
             delay(4_000)
@@ -156,9 +156,9 @@ internal fun BoxScope.ReaderToolbars(
             onShowStatistics = menu.statistics,
             onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
             onSyncProgress = menu.sync, syncingProgress = syncingProgress,
-            onClosePanel = { controls.moreMenuOpen = false; controls.visible = false },
-            moreMenuOpen = controls.moreMenuOpen,
-            onMoreMenuChange = { controls.moreMenuOpen = it },
+            onClosePanel = { controls.panelGroup = null; controls.visible = false },
+            openGroup = controls.panelGroup,
+            onOpenGroupChange = { controls.panelGroup = it },
             onOpenMoreSettings = { controls.panel = ReaderPreferencePanel.MoreSettings },
         )
     }
