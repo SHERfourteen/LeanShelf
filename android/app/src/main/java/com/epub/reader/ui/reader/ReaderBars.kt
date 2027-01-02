@@ -46,8 +46,9 @@ internal fun ReaderBottomPanel(
     syncingProgress: Boolean,
     onClosePanel: () -> Unit,
     modifier: Modifier = Modifier,
+    moreMenuOpen: Boolean = false,
+    onMoreMenuChange: (Boolean) -> Unit = {},
 ) {
-    var showMore by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -73,13 +74,13 @@ internal fun ReaderBottomPanel(
                 ReaderPanelItem(Modifier.weight(1f), Icons.Default.BookmarkBorder, I18n.t("annotations.bookmarks")) { onClosePanel(); onShowAnnotations() }
                 ReaderPanelItem(Modifier.weight(1f), Icons.Default.Settings, I18n.t("settings.title")) { onClosePanel(); onOpenSettings() }
                 Box(Modifier.weight(1f)) {
-                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { showMore = true }
-                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { onMoreMenuChange(true) }
+                    DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { onMoreMenuChange(false) }) {
                         DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), maxLines = 1) },
-                            enabled = !syncingProgress, onClick = { showMore = false; onClosePanel(); onSyncProgress() })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { showMore = false; onClosePanel(); onToggleSearch() })
-                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { showMore = false; onClosePanel(); onShowStatistics() })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { showMore = false; onClosePanel(); onOpenCorrection() })
+                            enabled = !syncingProgress, onClick = { onMoreMenuChange(false); onClosePanel(); onSyncProgress() })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onToggleSearch() })
+                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onShowStatistics() })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onOpenCorrection() })
                     }
                 }
             }

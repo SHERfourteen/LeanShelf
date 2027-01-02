@@ -37,6 +37,7 @@ internal enum class ReaderPreferencePanel { Display, Correction }
 internal class ReaderControls {
     var visible by mutableStateOf(false)
     var menuOpen by mutableStateOf(false)
+    var moreMenuOpen by mutableStateOf(false)
     var interaction by mutableLongStateOf(0L)
     var touching by mutableStateOf(false)
     var panel by mutableStateOf<ReaderPreferencePanel?>(null)
@@ -61,6 +62,14 @@ internal class ReaderControls {
         )
     }
 }
+
+/** Short window after closing a drawer/sheet scrim suppresses residual swipe-tail taps from toggling the bottom panel. */
+internal fun shouldSuppressPanelTapAfterOverlayClose(lastUncoverAtMs: Long, nowMs: Long, windowMs: Long = 350L): Boolean =
+    lastUncoverAtMs > 0L && nowMs >= lastUncoverAtMs && nowMs - lastUncoverAtMs < windowMs
+
+internal fun shouldKeepReaderControlsVisible(
+    visible: Boolean, covered: Boolean, touching: Boolean, moreMenuOpen: Boolean,
+): Boolean = visible && (covered || touching || moreMenuOpen)
 
 @Composable
 internal fun ReaderControls.Effects(
@@ -96,7 +105,10 @@ internal fun ReaderControls.Effects(
         onDismiss = { introducing = false; visible = true },
     )
     SideEffect { onPageVisibilityChange(firstContentVisible && !introductionRequested && !covered) }
-    val keepVisible = covered || touching
+    LaunchedEffect(visible) {
+        if (!visible) moreMenuOpen = false
+    }
+    val keepVisible = shouldKeepReaderControlsVisible(visible, covered, touching, moreMenuOpen)
     LaunchedEffect(visible, interaction, keepVisible) {
         if (visible && !keepVisible) {
             delay(4_000)
@@ -143,7 +155,9 @@ internal fun BoxScope.ReaderToolbars(
             onShowStatistics = menu.statistics,
             onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
             onSyncProgress = menu.sync, syncingProgress = syncingProgress,
-            onClosePanel = { controls.visible = false },
+            onClosePanel = { controls.moreMenuOpen = false; controls.visible = false },
+            moreMenuOpen = controls.moreMenuOpen,
+            onMoreMenuChange = { controls.moreMenuOpen = it },
         )
     }
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),

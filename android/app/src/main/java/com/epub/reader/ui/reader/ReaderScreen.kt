@@ -23,6 +23,8 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -73,6 +75,8 @@ internal fun ReaderScreen(
     )
     val appearance = rememberReaderAppearance(settings)
     val controls = rememberSaveable(bookPath, saver = ReaderControls.saver) { ReaderControls() }
+    var lastOverlayCloseAtMs by remember { mutableLongStateOf(0L) }
+    var prevCoveredForTapGuard by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val selection = remember(bookPath, focus) { ReaderSelection(focus) }
     val blockLayoutRegistry = selection.blockLayoutRegistry
@@ -81,7 +85,9 @@ internal fun ReaderScreen(
         if (selection.textSelection != null) selection.clearSelectionUi()
         else {
             selection.hideSelectionMenu()
-            controls.toggle()
+            if (!shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis())) {
+                controls.toggle()
+            }
         }
     }
     if (onSelectionObserved != null) SideEffect {
@@ -121,6 +127,12 @@ internal fun ReaderScreen(
     val covered = controls.covered(
         hostCovered, selection.selectionMenuVisible || textSelection != null, dialog, cscPopupCorrection != null,
     )
+    LaunchedEffect(covered, prevCoveredForTapGuard) {
+        if (prevCoveredForTapGuard && !covered) {
+            lastOverlayCloseAtMs = android.os.SystemClock.uptimeMillis()
+        }
+        prevCoveredForTapGuard = covered
+    }
     controls.Effects(
         firstContentVisible, !settings.readerIntroductionSeen, settings::markReaderIntroductionShown,
         covered, onPageVisibilityChange,
@@ -128,6 +140,12 @@ internal fun ReaderScreen(
     val ttsCurrentBlock = -1
     val highlights = annotations.config?.highlights.orEmpty()
     val showImmersiveStatus = settings.showImmersiveStatus
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val statusBarHeightDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val fromRight = settings.tocSide == "right"
+    val sysGestureStartPx = if (fromRight) WindowInsets.systemGestures.getRight(density, layoutDirection)
+        else WindowInsets.systemGestures.getLeft(density, layoutDirection)
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
     fun immersiveStatusText() = SimpleDateFormat("HH:mm", I18n.locale).format(Date())
 
@@ -157,10 +175,10 @@ internal fun ReaderScreen(
                             }
                         }
                     }
-                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null) {
+                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null, sysGestureStartPx) {
                         if (covered || selection.selectionMenuVisible || textSelection != null) return@pointerInput
                         val fromRight = settings.tocSide == "right"
-                        val exclusionPx = 24.dp.toPx()
+                        val exclusionPx = maxOf(24.dp.toPx(), sysGestureStartPx.toFloat())
                         val openThresholdPx = 48.dp.toPx()
                         val slopPx = viewConfiguration.touchSlop
                         awaitEachGesture {
@@ -178,7 +196,17 @@ internal fun ReaderScreen(
                                     gesture, delta.x, delta.y, fromRight, slopPx, openThresholdPx, canOpen = true,
                                 )
                                 gesture = update.state
-                                if (update.openToc) menu.toc()
+                                if (update.openToc) {
+                                    menu.toc()
+                                    change.consume()
+                                }                            }
+                            if (gesture.triggered) {
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!ch.pressed) break
+                                    ch.consume()
+                                }
                             }
                         }
                     }
@@ -222,10 +250,14 @@ internal fun ReaderScreen(
                     Box(
                         modifier =
                             Modifier.fillMaxSize()
-                                .padding(bottom = if (showImmersiveStatus && !controls.visible) 36.dp else 0.dp)
+                                .padding(
+                                    top = if (controls.visible) statusBarHeightDp else 0.dp,
+                                    bottom = if (showImmersiveStatus) 36.dp else 16.dp,
+                                )
                                 .pointerInput(Unit) {
                                     detectTapGestures {
-                                        if (!controls.settingsVisible && cscPopupCorrection == null) {
+                                        if (!controls.settingsVisible && cscPopupCorrection == null &&
+                                            !shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis())) {
                                             controls.toggle()
                                         }
                                     }
@@ -310,18 +342,24 @@ internal fun ReaderScreen(
                 }
             }
 
-            val progressBlockLengths = remember(book) {
-                book.chapters.map { ch -> ch.blocks.map { readerSourceText(it).length } }
+            if (controls.visible && statusBarHeightDp > 0.dp) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBarHeightDp)
+                        .background(appearance.paper).zIndex(1f),
+                )
             }
-            val chapterLengths = remember(progressBlockLengths) { progressBlockLengths.map { it.sum() } }
+            val chapterLengths = remember(book) { chapterLengthsForProgress(book) }
             val locNow = progress.location
-            val curBlockLengths = progressBlockLengths.getOrElse(currentChapter) { emptyList() }
+            val curBlockLengths = remember(chapter) { chapterBlockLengths(chapter) }
             val overallProgress = overallProgressFraction(
                 chapterLengths, currentChapter,
-                chapterOffsetInBlocks(curBlockLengths, locNow.block, locNow.charOffset),
+                chapterProgressOffset(
+                    curBlockLengths, chapterLengths.getOrElse(currentChapter) { 0 },
+                    locNow.block, locNow.charOffset,
+                ),
             )
 
-            if (showImmersiveStatus) {
+            if (showImmersiveStatus && !controls.visible && !covered) {
                 ImmersiveStatusBadge(immersiveStatusText(), batteryPercent, appearance.ink,
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp),
                     paperColor = appearance.paper,

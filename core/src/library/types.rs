@@ -176,6 +176,8 @@ pub struct BookEntry {
     pub series: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pub_year: Option<i32>,
+    #[serde(default)]
+    pub taxonomy_backfilled: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

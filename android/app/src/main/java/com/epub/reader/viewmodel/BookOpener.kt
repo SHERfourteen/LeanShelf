@@ -1,3 +1,4 @@
+// Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 package com.zhongbai233.epub.reader.viewmodel
 
 import android.util.Base64
@@ -118,6 +119,7 @@ internal class BookOpener(
         val book = EpubBook(
             title = metadata.title, chapters = chapters, toc = metadata.toc.map { it.title to it.chapterIndex },
             coverData = cover, chapterTitles = metadata.chapterTitles,
+            chapterCharLengths = metadata.chapterCharLengths,
         )
         currentCoroutineContext().ensureActive()
         RustBridge.recordBookOpened(dataDir, path)
@@ -125,7 +127,7 @@ internal class BookOpener(
         if (titleChanged) {
             library.registerBook(book.title, path, index, initial.title)
         }
-        val backfilled = runCatching {
+        val backfilled = if (entry.taxonomyBackfilled) false else runCatching {
             val request = org.json.JSONObject()
                 .put("action", "backfill")
                 .put("ids", org.json.JSONArray().put(entry.id))

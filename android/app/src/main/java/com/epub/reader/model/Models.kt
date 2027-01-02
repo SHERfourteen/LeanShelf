@@ -94,7 +94,8 @@ data class BookMetadataDto(
     val toc: List<TocEntryDto>,
     val hasCover: Boolean,
     @SerialName("chapterReviews") val chapterReviews: List<ChapterReviewEntry> = emptyList(),
-    @SerialName("reviewChapterIndices") val reviewChapterIndices: List<Int> = emptyList()
+    @SerialName("reviewChapterIndices") val reviewChapterIndices: List<Int> = emptyList(),
+    @SerialName("chapterCharLengths") val chapterCharLengths: List<Int> = emptyList()
 )
 
 /** 方便与老代码兼容保留的 Chapter 定义（如果需要映射） */
@@ -111,7 +112,8 @@ data class EpubBook(
     var chapters: List<Chapter>,
     val toc: List<Pair<String, Int>>,
     val coverData: ByteArray? = null,
-    val chapterTitles: List<String> = emptyList()
+    val chapterTitles: List<String> = emptyList(),
+    val chapterCharLengths: List<Int> = emptyList()
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -150,6 +152,7 @@ data class BookEntry(
     val publisher: String? = null,
     val series: String? = null,
     @SerialName("pub_year") val pubYear: Int? = null,
+    @SerialName("taxonomy_backfilled") val taxonomyBackfilled: Boolean = false,
 )
 
 @Serializable

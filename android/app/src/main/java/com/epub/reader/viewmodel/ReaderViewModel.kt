@@ -28,6 +28,27 @@ import android.util.Base64
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 
+private const val ACTION_VIEW_INTENT = "android.intent.action.VIEW"
+private const val EPUB_MIME_TYPE = "application/epub+zip"
+
+/** Pure check for external ACTION_VIEW EPUB intents (content:// or file://). Kept JVM-only for unit tests. */
+internal fun isExternalEpubView(
+    action: String?,
+    scheme: String?,
+    mimeType: String?,
+    uriString: String?,
+): Boolean {
+    if (action != ACTION_VIEW_INTENT) return false
+    if (scheme != "content" && scheme != "file") return false
+    if (uriString.isNullOrBlank()) return false
+    if (mimeType?.trim()?.equals(EPUB_MIME_TYPE, ignoreCase = true) == true) return true
+    val decoded = runCatching {
+        java.net.URLDecoder.decode(uriString.replace("+", "%2B"), Charsets.UTF_8.name())
+    }.getOrDefault(uriString)
+    val lastSegment = decoded.substringBefore('?').substringBefore('#').substringAfterLast('/')
+    return lastSegment.endsWith(".epub", ignoreCase = true)
+}
+
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
     val activityTracker by lazy { com.zhongbai233.epub.reader.util.ReadingActivityTracker(dataDir) }
     var showStatistics by mutableStateOf(false)
@@ -287,7 +308,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     /** Idempotent metadata backfill for newly imported books; call on Library.disk. */
     private fun backfillTaxonomyAfterImport(): Boolean = runCatching {
         val incompleteIds = library.books
-            .filter { it.authors.isEmpty() || it.tags.isEmpty() || it.publisher.isNullOrBlank() || it.pubYear == null }
+            .filter { !it.taxonomyBackfilled }
             .map { it.id }
             .filter { it.isNotBlank() }
         if (incompleteIds.isEmpty()) return false
@@ -493,6 +514,20 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openFromUri(uri: Uri) = opener.run {
         importer.open(uri, textImport::open) { opener.open(it) }
+    }
+
+    /** External ACTION_VIEW EPUB: stage via the importer, register into managed files/books (deduped by Rust), then open the private copy. */
+    fun openExternalEpub(uri: Uri) = opener.run(
+        label = I18n.t("common.importing_book"),
+        failureKey = "common.error_import_failed_detail",
+    ) {
+        importer.open(uri, textImport::open) { staged ->
+            opener.open(staged)
+            withContext(Library.disk) {
+                if (backfillTaxonomyAfterImport()) library.reload()
+            }
+            loadLibrary()
+        }
     }
 
     fun performSearch() {

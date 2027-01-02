@@ -43,7 +43,10 @@ pub fn ensure_author(library: &mut Library, raw: &str) -> Option<String> {
     if name.is_empty() {
         return None;
     }
-    if let Some(existing) = library.authors.iter().find(|a| a.name == name) {
+    let lower = name.to_lowercase();
+    if let Some(existing) = library.authors.iter().find(|a| {
+        a.name.to_lowercase() == lower || a.aliases.iter().any(|al| al.to_lowercase() == lower)
+    }) {
         return Some(existing.id.clone());
     }
     if library.authors.len() >= MAX_ENTRIES {
@@ -157,18 +160,19 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                 ),
                 _ => None,
             };
-            let updated = backfill_selected(&mut library, root, only_ids.as_deref())?;
-            dirty = updated > 0;
-            json!({ "updated": updated })
+            let outcome = backfill_selected(&mut library, root, only_ids.as_deref())?;
+            dirty = outcome.metadata_updated > 0 || outcome.newly_marked > 0;
+            json!({ "updated": outcome.metadata_updated })
         }
         "author-rename" => {
             let id = require_id(request)?;
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
-            if library
-                .authors
-                .iter()
-                .any(|a| a.id != id && a.name.eq_ignore_ascii_case(&name))
-            {
+            let lower = name.to_lowercase();
+            if library.authors.iter().any(|a| {
+                a.id != id
+                    && (a.name.to_lowercase() == lower
+                        || a.aliases.iter().any(|al| al.to_lowercase() == lower))
+            }) {
                 return Err("taxonomy.error_duplicate".into());
             }
             let author = library
@@ -178,11 +182,12 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                 .ok_or("taxonomy.error_missing")?;
             let old_name = std::mem::replace(&mut author.name, name.clone());
             author.sort_key = sort_key(&name);
+            author.aliases.retain(|a| a.to_lowercase() != lower);
             if !old_name.eq_ignore_ascii_case(&name)
                 && !author
                     .aliases
                     .iter()
-                    .any(|a| a.eq_ignore_ascii_case(&old_name))
+                    .any(|a| a.to_lowercase() == old_name.to_lowercase())
             {
                 author.aliases.push(old_name);
             }
@@ -209,6 +214,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                     }
                     let mut seen = HashSet::new();
                     book.authors.retain(|r| seen.insert(r.id.clone()));
+                    book.taxonomy_backfilled = true;
                 }
             }
             let from_names: Vec<String> = library
@@ -223,11 +229,11 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                 .unwrap_or_default();
             if let Some(into_author) = library.authors.iter_mut().find(|a| a.id == into) {
                 for alias in from_names {
-                    if !alias.eq_ignore_ascii_case(&into_author.name)
+                    if alias.to_lowercase() != into_author.name.to_lowercase()
                         && !into_author
                             .aliases
                             .iter()
-                            .any(|a| a.eq_ignore_ascii_case(&alias))
+                            .any(|a| a.to_lowercase() == alias.to_lowercase())
                     {
                         into_author.aliases.push(alias);
                     }
@@ -241,7 +247,10 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             let id = require_id(request)?;
             library.authors.retain(|a| a.id != id);
             for book in &mut library.books {
-                book.authors.retain(|r| r.id != id);
+                if book.authors.iter().any(|r| r.id == id) {
+                    book.authors.retain(|r| r.id != id);
+                    book.taxonomy_backfilled = true;
+                }
             }
             dirty = true;
             json!({ "id": id })
@@ -254,11 +263,14 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             let role = request["role"].as_str().unwrap_or("aut").to_string();
             let books = requested_books(&library, request)?;
             for book in &mut library.books {
-                if books.iter().any(|b| b == &book.id) && !book.authors.iter().any(|r| r.id == id) {
-                    book.authors.push(AuthorRef {
-                        id: id.clone(),
-                        role: role.clone(),
-                    });
+                if books.iter().any(|b| b == &book.id) {
+                    if !book.authors.iter().any(|r| r.id == id) {
+                        book.authors.push(AuthorRef {
+                            id: id.clone(),
+                            role: role.clone(),
+                        });
+                    }
+                    book.taxonomy_backfilled = true;
                 }
             }
             dirty = true;
@@ -266,13 +278,17 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
         }
         "author-create" => {
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
+            let lower = name.to_lowercase();
             let existing = library
                 .authors
                 .iter()
-                .find(|a| a.name == name)
-                .map(|a| a.id.clone());
-            if let Some(id) = existing {
-                json!({ "id": id, "name": name, "existing": true })
+                .find(|a| {
+                    a.name.to_lowercase() == lower
+                        || a.aliases.iter().any(|al| al.to_lowercase() == lower)
+                })
+                .map(|a| (a.id.clone(), a.name.clone()));
+            if let Some((id, existing_name)) = existing {
+                json!({ "id": id, "name": existing_name, "existing": true })
             } else {
                 let id = ensure_author(&mut library, &name).ok_or("taxonomy.error_limit")?;
                 dirty = true;
@@ -285,6 +301,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             for book in &mut library.books {
                 if books.iter().any(|b| b == &book.id) {
                     book.authors.retain(|r| r.id != id);
+                    book.taxonomy_backfilled = true;
                 }
             }
             dirty = true;
@@ -335,7 +352,10 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             let id = require_id(request)?;
             library.tags.retain(|t| t.id != id);
             for book in &mut library.books {
-                book.tags.retain(|r| r.id != id);
+                if book.tags.iter().any(|r| r.id == id) {
+                    book.tags.retain(|r| r.id != id);
+                    book.taxonomy_backfilled = true;
+                }
             }
             dirty = true;
             json!({ "id": id })
@@ -360,6 +380,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                     }
                     let mut seen = HashSet::new();
                     book.tags.retain(|r| seen.insert(r.id.clone()));
+                    book.taxonomy_backfilled = true;
                 }
             }
             let from_names: Vec<String> = library
@@ -414,6 +435,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                         source,
                     });
                 }
+                book.taxonomy_backfilled = true;
             }
             dirty = true;
             json!({ "id": id, "books": books.len() })
@@ -424,6 +446,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             for book in &mut library.books {
                 if books.iter().any(|b| b == &book.id) {
                     book.tags.retain(|r| r.id != id);
+                    book.taxonomy_backfilled = true;
                 }
             }
             dirty = true;
@@ -472,6 +495,7 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
                     .and_then(|y| i32::try_from(y).ok())
                     .filter(|y| (1000..=2999).contains(y));
             }
+            book.taxonomy_backfilled = true;
             dirty = true;
             json!({
                 "id": id,
@@ -617,17 +641,24 @@ fn year_from_date(date: &str) -> Option<i32> {
     (1000..=2999).contains(&year).then_some(year)
 }
 
+/// Number of metadata updates and newly processed books from one backfill pass.
+struct BackfillOutcome {
+    metadata_updated: usize,
+    newly_marked: usize,
+}
+
 /// Fill author/tag registries and publisher/year fields from per-book
-/// `BookConfig.metadata`. Idempotent: existing (manual) data is never overwritten.
+/// `BookConfig.metadata`. Idempotent: existing (manual) data is never overwritten
+/// and books already marked `taxonomy_backfilled` are skipped without reading disk.
 pub fn backfill(library: &mut Library, root: &str) -> Result<usize, String> {
-    backfill_selected(library, root, None)
+    Ok(backfill_selected(library, root, None)?.metadata_updated)
 }
 
 fn backfill_selected(
     library: &mut Library,
     root: &str,
     only_ids: Option<&[String]>,
-) -> Result<usize, String> {
+) -> Result<BackfillOutcome, String> {
     let mut selected: Vec<String> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
     for book in &library.books {
@@ -639,93 +670,93 @@ fn backfill_selected(
             selected.push(book.id.clone());
         }
     }
-    let mut updated = 0usize;
+    let mut metadata_updated = 0usize;
+    let mut newly_marked = 0usize;
     for id in selected {
-        let complete = library.books.iter().find(|b| b.id == id).is_some_and(|b| {
-            !b.authors.is_empty()
-                && !b.tags.is_empty()
-                && b.publisher.is_some()
-                && b.pub_year.is_some()
-        });
-        if complete {
-            continue;
-        }
-        let Some(config) = Library::load_book_config(root, &id)? else {
-            continue;
-        };
         let Some(idx) = library.books.iter().position(|b| b.id == id) else {
             continue;
         };
-        let mut changed = false;
+        if library.books[idx].taxonomy_backfilled {
+            continue;
+        }
+        if let Some(config) = Library::load_book_config(root, &id)? {
+            let mut changed = false;
 
-        if library.books[idx].authors.is_empty() {
-            let authors = config_authors(&config);
-            let mut refs = Vec::new();
-            for (name, role) in authors {
-                if let Some(author_id) = ensure_author(library, &name) {
-                    if !refs.iter().any(|r: &AuthorRef| r.id == author_id) {
-                        refs.push(AuthorRef {
-                            id: author_id,
-                            role,
-                        });
+            if library.books[idx].authors.is_empty() {
+                let authors = config_authors(&config);
+                let mut refs = Vec::new();
+                for (name, role) in authors {
+                    if let Some(author_id) = ensure_author(library, &name) {
+                        if !refs.iter().any(|r: &AuthorRef| r.id == author_id) {
+                            refs.push(AuthorRef {
+                                id: author_id,
+                                role,
+                            });
+                        }
                     }
                 }
-            }
-            if !refs.is_empty() {
-                library.books[idx].authors = refs;
-                changed = true;
-            }
-        }
-
-        if library.books[idx].tags.is_empty() {
-            let subjects = config_subjects(&config);
-            let mut refs: Vec<TagRef> = Vec::new();
-            for subject in subjects {
-                if let Some(tag_id) = ensure_tag(library, &subject) {
-                    if !refs.iter().any(|r| r.id == tag_id) {
-                        refs.push(TagRef {
-                            id: tag_id,
-                            source: TagSource::EpubSubject,
-                        });
-                    }
+                if !refs.is_empty() {
+                    library.books[idx].authors = refs;
+                    changed = true;
                 }
             }
-            if !refs.is_empty() {
-                library.books[idx].tags = refs;
-                changed = true;
+
+            if library.books[idx].tags.is_empty() {
+                let subjects = config_subjects(&config);
+                let mut refs: Vec<TagRef> = Vec::new();
+                for subject in subjects {
+                    if let Some(tag_id) = ensure_tag(library, &subject) {
+                        if !refs.iter().any(|r| r.id == tag_id) {
+                            refs.push(TagRef {
+                                id: tag_id,
+                                source: TagSource::EpubSubject,
+                            });
+                        }
+                    }
+                }
+                if !refs.is_empty() {
+                    library.books[idx].tags = refs;
+                    changed = true;
+                }
+            }
+
+            if library.books[idx].publisher.is_none() {
+                if let Some(publisher) = config
+                    .metadata
+                    .as_ref()
+                    .and_then(|m| m.publisher.clone())
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                {
+                    library.books[idx].publisher = Some(publisher);
+                    changed = true;
+                }
+            }
+
+            if library.books[idx].pub_year.is_none() {
+                if let Some(year) = config
+                    .metadata
+                    .as_ref()
+                    .and_then(|m| m.date.as_deref())
+                    .and_then(year_from_date)
+                {
+                    library.books[idx].pub_year = Some(year);
+                    changed = true;
+                }
+            }
+
+            if changed {
+                metadata_updated += 1;
             }
         }
-
-        if library.books[idx].publisher.is_none() {
-            if let Some(publisher) = config
-                .metadata
-                .as_ref()
-                .and_then(|m| m.publisher.clone())
-                .map(|p| p.trim().to_string())
-                .filter(|p| !p.is_empty())
-            {
-                library.books[idx].publisher = Some(publisher);
-                changed = true;
-            }
-        }
-
-        if library.books[idx].pub_year.is_none() {
-            if let Some(year) = config
-                .metadata
-                .as_ref()
-                .and_then(|m| m.date.as_deref())
-                .and_then(year_from_date)
-            {
-                library.books[idx].pub_year = Some(year);
-                changed = true;
-            }
-        }
-
-        if changed {
-            updated += 1;
-        }
+        // Mark processed even when config is missing or nothing new was filled.
+        library.books[idx].taxonomy_backfilled = true;
+        newly_marked += 1;
     }
-    Ok(updated)
+    Ok(BackfillOutcome {
+        metadata_updated,
+        newly_marked,
+    })
 }
 
 /// Drop auto (EpubSubject) tags and re-derive them from metadata, keeping manual tags.
@@ -1664,5 +1695,245 @@ mod tests {
 
         let author_order = sorted_indices(&library, "author");
         assert_eq!(author_order, vec![2, 1, 0]);
+    }
+
+    fn author_id_by_name(library: &Library, name: &str) -> String {
+        library
+            .authors
+            .iter()
+            .find(|a| a.name == name)
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn ensure_author_matches_aliases_and_case_for_ingestion() {
+        let (_dir, root) = temp_root();
+        command(&root, &json!({"action":"author-create","name":"旧笔名A"})).unwrap();
+        let target_id = command(&root, &json!({"action":"author-create","name":"主笔名B"}))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let from_id = author_id_by_name(&Library::load_from(&root).unwrap(), "旧笔名A");
+        command(
+            &root,
+            &json!({"action":"author-merge","from":from_id,"into":target_id}),
+        )
+        .unwrap();
+
+        let mut library = Library::load_from(&root).unwrap();
+        assert_eq!(library.authors.len(), 1);
+        assert_eq!(
+            ensure_author(&mut library, "旧笔名A"),
+            Some(target_id.clone())
+        );
+        assert_eq!(
+            ensure_author(&mut library, "旧笔名a"),
+            Some(target_id.clone())
+        );
+        assert_eq!(
+            ensure_author(&mut library, "主笔名b"),
+            Some(target_id.clone())
+        );
+        assert_eq!(
+            library.authors.len(),
+            1,
+            "alias/case hits never create duplicates"
+        );
+
+        let created = command(&root, &json!({"action":"author-create","name":"旧笔名a"})).unwrap();
+        assert_eq!(created["id"].as_str(), Some(target_id.as_str()));
+        assert_eq!(created["name"].as_str(), Some("主笔名B"));
+        assert_eq!(created["existing"], true);
+        assert_eq!(Library::load_from(&root).unwrap().authors.len(), 1);
+    }
+
+    #[test]
+    fn author_rename_rejects_other_authors_alias_collision() {
+        let (_dir, root) = temp_root();
+        let jia = command(&root, &json!({"action":"author-create","name":"甲作者"})).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        command(&root, &json!({"action":"author-create","name":"旧笔名A"})).unwrap();
+        let from = author_id_by_name(&Library::load_from(&root).unwrap(), "旧笔名A");
+        command(
+            &root,
+            &json!({"action":"author-merge","from":from,"into":jia}),
+        )
+        .unwrap();
+
+        let yi = command(&root, &json!({"action":"author-create","name":"乙作者"})).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let err = command(
+            &root,
+            &json!({"action":"author-rename","id":yi,"name":"旧笔名a"}),
+        )
+        .unwrap_err();
+        assert_eq!(err, "taxonomy.error_duplicate");
+
+        let loaded = Library::load_from(&root).unwrap();
+        assert_eq!(
+            loaded.authors.iter().find(|a| a.id == yi).unwrap().name,
+            "乙作者"
+        );
+        assert!(loaded
+            .authors
+            .iter()
+            .find(|a| a.id == jia)
+            .unwrap()
+            .aliases
+            .iter()
+            .any(|al| al == "旧笔名A"));
+
+        // Renaming to one's own alias is allowed and keeps canonical name unique.
+        let ok = command(
+            &root,
+            &json!({"action":"author-rename","id":jia,"name":"旧笔名a"}),
+        )
+        .unwrap();
+        assert_eq!(ok["name"].as_str(), Some("旧笔名a"));
+    }
+
+    #[test]
+    fn backfill_marks_books_processed_without_publisher_and_never_reads_again() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let b1 = add_book(&mut library, &root, "无出版社之书");
+        let b2 = add_book(&mut library, &root, "无配置之书");
+        library.save_to(&root).unwrap();
+
+        let mut config = BookConfig {
+            id: b1.id.clone(),
+            title: b1.title.clone(),
+            epub_path: b1.path.clone(),
+            metadata: Some(EpubMetadata {
+                author: Some("缺社作者".into()),
+                subject: Some("缺社标签".into()),
+                publisher: None,
+                date: None,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        crate::annotations::save_config(&root, &mut config).unwrap();
+        // b2 has no per-book config on disk: it must also get marked once processed.
+        let b2_config = std::path::Path::new(&root)
+            .join("books")
+            .join(format!("{}.json", b2.id));
+        std::fs::remove_file(&b2_config).unwrap();
+
+        let first = command(&root, &json!({"action":"backfill"})).unwrap();
+        assert_eq!(first["updated"], 1);
+        let raw =
+            std::fs::read_to_string(std::path::Path::new(&root).join("library.json")).unwrap();
+        let json_val: Value = serde_json::from_str(&raw).unwrap();
+        assert!(json_val["books"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["taxonomy_backfilled"] == true));
+
+        let loaded = Library::load_from(&root).unwrap();
+        for b in &loaded.books {
+            assert!(b.taxonomy_backfilled);
+            assert!(b.publisher.is_none());
+            assert!(b.pub_year.is_none());
+        }
+        let lb1 = loaded.books.iter().find(|b| b.id == b1.id).unwrap();
+        assert_eq!(lb1.authors.len(), 1);
+        assert_eq!(lb1.tags.len(), 1);
+        assert!(loaded
+            .books
+            .iter()
+            .find(|b| b.id == b2.id)
+            .unwrap()
+            .authors
+            .is_empty());
+
+        // Zero disk-read proof: corrupt primary config AND its .bak fallback so any
+        // load_book_config call for b1 would return Err. Skip must happen before load.
+        let config_dir = std::path::Path::new(&root).join("books");
+        std::fs::write(config_dir.join(format!("{}.json", b1.id)), b"corrupt").unwrap();
+        std::fs::write(config_dir.join(format!("{}.json.bak", b1.id)), b"corrupt").unwrap();
+        assert!(Library::load_book_config(&root, &b1.id).is_err());
+
+        let lib_path = std::path::Path::new(&root).join("library.json");
+        let before_bytes = std::fs::read(&lib_path).unwrap();
+        let second = command(&root, &json!({"action":"backfill"})).unwrap();
+        assert_eq!(second["updated"], 0);
+        assert_eq!(
+            std::fs::read(&lib_path).unwrap(),
+            before_bytes,
+            "library.json must not be rewritten"
+        );
+        let none_res = command(&root, &json!({"action":"backfill","ids":[b1.id]})).unwrap();
+        assert_eq!(none_res["updated"], 0);
+    }
+
+    #[test]
+    fn manual_clear_authors_or_tags_never_resurrected_by_backfill() {
+        let (_dir, root) = temp_root();
+        let mut library = Library::default();
+        let book = add_book(&mut library, &root, "手动清空之书");
+        library.save_to(&root).unwrap();
+
+        let mut config = BookConfig {
+            id: book.id.clone(),
+            title: book.title.clone(),
+            epub_path: book.path.clone(),
+            metadata: Some(EpubMetadata {
+                author: Some("原作者".into()),
+                subject: Some("原标签".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        crate::annotations::save_config(&root, &mut config).unwrap();
+
+        let filled = command(&root, &json!({"action":"backfill"})).unwrap();
+        assert_eq!(filled["updated"], 1);
+        let loaded = Library::load_from(&root).unwrap();
+        let author_ref = loaded.books[0].authors[0].id.clone();
+        let tag_ref = loaded.books[0].tags[0].id.clone();
+
+        command(
+            &root,
+            &json!({"action":"author-unassign","id":author_ref,"books":[book.id]}),
+        )
+        .unwrap();
+        command(
+            &root,
+            &json!({"action":"tag-unassign","id":tag_ref,"books":[book.id]}),
+        )
+        .unwrap();
+
+        let cleared = Library::load_from(&root).unwrap();
+        assert!(cleared.books[0].authors.is_empty());
+        assert!(cleared.books[0].tags.is_empty());
+        assert!(cleared.books[0].taxonomy_backfilled);
+
+        // Full-library and targeted backfill must both skip the cleared book.
+        let ids = vec![book.id.clone()];
+        let mut in_memory = Library::load_from(&root).unwrap();
+        backfill_selected(&mut in_memory, &root, Some(&ids)).unwrap();
+        backfill_selected(&mut in_memory, &root, None).unwrap();
+        command(&root, &json!({"action":"backfill","ids":[book.id]})).unwrap();
+        command(&root, &json!({"action":"backfill"})).unwrap();
+
+        let reloaded = Library::load_from(&root).unwrap();
+        assert!(
+            reloaded.books[0].authors.is_empty(),
+            "cleared authors must not resurrect"
+        );
+        assert!(
+            reloaded.books[0].tags.is_empty(),
+            "cleared tags must not resurrect"
+        );
+        assert!(reloaded.books[0].taxonomy_backfilled);
     }
 }

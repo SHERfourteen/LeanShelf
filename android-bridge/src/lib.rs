@@ -242,10 +242,13 @@ fn book_metadata(book: &EpubBook) -> String {
         v.sort_unstable();
         v
     };
+    let chapter_char_lengths: Vec<usize> =
+        book.chapters.iter().map(chapter_char_utf16_len).collect();
     let json = serde_json::json!({
         "title": book.title,
         "chapterCount": book.chapters.len(),
         "chapterTitles": book.chapters.iter().map(|ch| &ch.title).collect::<Vec<_>>(),
+        "chapterCharLengths": chapter_char_lengths,
         "toc": book.toc.iter().map(|t| serde_json::json!({
             "title": t.title,
             "chapterIndex": t.chapter_index,
@@ -256,6 +259,25 @@ fn book_metadata(book: &EpubBook) -> String {
     });
 
     json.to_string()
+}
+
+/// UTF-16 code unit length of a chapter's reader-visible source text, matching Kotlin
+/// `readerSourceText` (Paragraph/Heading spans joined without separators) and runtime
+/// `charOffset` bounds (`String.length` on Android).
+fn chapter_char_utf16_len(ch: &reader_core::epub::Chapter) -> usize {
+    ch.blocks.iter().map(content_block_utf16_len).sum()
+}
+
+fn content_block_utf16_len(block: &reader_core::epub::ContentBlock) -> usize {
+    use reader_core::epub::ContentBlock;
+    match block {
+        ContentBlock::Heading { spans, .. } | ContentBlock::Paragraph { spans, .. } => spans
+            .iter()
+            .map(|span| span.text.encode_utf16().count())
+            .sum(),
+        // Image alt text, separators and blank lines are not part of readerSourceText.
+        _ => 0,
+    }
 }
 
 /// Get chapter content as JSON array of content blocks.
@@ -2013,4 +2035,74 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_readingTools(
         Err(error) => serde_json::json!({"ok":false,"error":error}),
     };
     jni_string_or_null!(env, envelope.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{chapter_char_utf16_len, content_block_utf16_len};
+    use reader_core::epub::{native::NativeDocument, Chapter, ContentBlock, InlineStyle, TextSpan};
+    use std::sync::Arc;
+
+    fn span(text: &str) -> TextSpan {
+        TextSpan {
+            text: text.to_string(),
+            style: InlineStyle::Normal,
+            link_url: None,
+            correction: None,
+        }
+    }
+
+    #[test]
+    fn chapter_utf16_len_counts_cjk_and_emoji_without_span_separators() {
+        let chapter = Chapter {
+            native_document: Arc::new(NativeDocument::default()),
+            title: "第一章".into(),
+            blocks: vec![
+                ContentBlock::Heading {
+                    native_style: Default::default(),
+                    level: 1,
+                    spans: vec![span("第"), span("😀"), span("章")],
+                    anchor_id: None,
+                },
+                ContentBlock::Paragraph {
+                    native_style: Default::default(),
+                    spans: vec![span("中文"), span("😀😀"), span("A")],
+                    anchor_id: None,
+                },
+            ],
+            source_href: None,
+        };
+        // Heading: "第"(1) + "😀"(2) + "章"(1) = 4; Paragraph: "中文"(2) + "😀😀"(4) + "A"(1) = 7.
+        assert_eq!(chapter_char_utf16_len(&chapter), 11);
+        assert_eq!(
+            content_block_utf16_len(&chapter.blocks[1]),
+            7,
+            "spans join with no separator"
+        );
+    }
+
+    #[test]
+    fn chapter_utf16_len_ignores_non_text_blocks() {
+        let chapter = Chapter {
+            native_document: Arc::new(NativeDocument::default()),
+            title: "图".into(),
+            blocks: vec![
+                ContentBlock::Image {
+                    native_style: Default::default(),
+                    data: Arc::new(vec![1, 2, 3]),
+                    alt: Some("图片说明".to_string()),
+                },
+                ContentBlock::Separator,
+                ContentBlock::BlankLine,
+                ContentBlock::Paragraph {
+                    native_style: Default::default(),
+                    spans: vec![span("汉😀")],
+                    anchor_id: None,
+                },
+            ],
+            source_href: None,
+        };
+        // "汉" = 1, "😀" = 2 UTF-16 code units; Image alt/Separator/BlankLine contribute 0.
+        assert_eq!(chapter_char_utf16_len(&chapter), 3);
+    }
 }

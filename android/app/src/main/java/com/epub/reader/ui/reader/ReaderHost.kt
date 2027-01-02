@@ -35,14 +35,18 @@ internal fun ReaderHost(
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
         drawerContent = {
             ModalDrawerSheet {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                val chapterBlockLengths = remember(book) {
-                    book.chapters.map { ch -> ch.blocks.map { readerSourceText(it).length } }
-                }
+                val chapterLengths = remember(book) { chapterLengthsForProgress(book) }
+                // Read only the current chapter (already resident while reading); never iterate the catalogue.
+                val loadedChapter = remember(book, vm.currentChapter) { book.chapters.getOrNull(vm.currentChapter) }
+                val curBlockLengths = remember(loadedChapter) { chapterBlockLengths(loadedChapter) }
                 val loc = vm.progress.location
-                val curFrac = currentChapterFraction(chapterBlockLengths.getOrElse(vm.currentChapter) { emptyList() }, loc.block, loc.charOffset)
+                val curFrac = currentChapterFractionFromLengths(
+                    curBlockLengths, chapterLengths.getOrElse(vm.currentChapter) { 0 }, loc.block, loc.charOffset,
+                )
                 val tocProgress = tocChapterFractions(book.chapters.size, vm.currentChapter, curFrac)
                 TocDrawerContent(
                     toc = book.toc,
