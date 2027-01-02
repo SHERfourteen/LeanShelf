@@ -2,7 +2,10 @@
 package com.zhongbai233.epub.reader.ui.reader
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -53,7 +56,7 @@ internal fun ReaderHost(
         gesturesEnabled = drawerState.isOpen,
         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(modifier = Modifier.widthIn(max = 310.dp)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     when (shownDrawer) {
                         ReaderDrawerSide.Bookmarks -> BookmarkDrawerContent(
@@ -83,6 +86,9 @@ internal fun ReaderHost(
                                 currentChapter = vm.currentChapter,
                                 chapterProgress = tocProgress,
                                 language = settings.readerLanguage,
+                                bookTitle = book.title,
+                                coverData = book.coverData,
+                                bookmarkedChapters = vm.annotations.config?.bookmarks.orEmpty().map { it.chapter }.toSet(),
                                 onSelectChapter = { idx ->
                                     vm.goToChapter(idx)
                                     closeDrawer()

@@ -32,7 +32,7 @@ internal class ReaderMenuActions(
     val returnToPrevious: () -> Unit,
 )
 
-internal enum class ReaderPreferencePanel { Display, Correction }
+internal enum class ReaderPreferencePanel { Display, MoreSettings, Correction }
 
 @Stable
 internal class ReaderControls {
@@ -159,8 +159,7 @@ internal fun BoxScope.ReaderToolbars(
             onClosePanel = { controls.moreMenuOpen = false; controls.visible = false },
             moreMenuOpen = controls.moreMenuOpen,
             onMoreMenuChange = { controls.moreMenuOpen = it },
-            bookmarked = annotations.bookmarked(currentChapter),
-            onShowBookmarks = menu.bookmarks,
+            onOpenMoreSettings = { controls.panel = ReaderPreferencePanel.MoreSettings },
         )
     }
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),

@@ -48,10 +48,11 @@ internal fun ReaderSettingsSheet(
     publication: ReaderPublication,
     appearance: ReaderAppearance,
     onDismiss: () -> Unit,
+    initialMore: Boolean = false,
 ) {
     val layout = settings.layout
     val cssPolicy = publication.css
-    var more by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(initialMore) }
     var fontPicker by remember { mutableStateOf(false) }
     var latinPicker by remember { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -73,7 +74,7 @@ internal fun ReaderSettingsSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (more) IconButton(onClick = { more = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, I18n.t("settings.back")) }
+                if (more && !initialMore) IconButton(onClick = { more = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, I18n.t("settings.back")) }
                 Text(I18n.t(if (more) "settings.more" else "settings.appearance_title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = closeSheet) { Text(I18n.t("settings.done")) }
             }
@@ -131,12 +132,6 @@ internal fun ReaderSettingsSheet(
                         }
                         SettingValueSlider(I18n.t("settings.heading_scale"), layout.titleFontScale, 1f..2.5f, cssPolicy == "none") {
                             settings.updateLayout { copy(titleFontScale = it) }
-                        }
-                    }
-                    SettingsGroup("") {
-                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable { more = true }, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(I18n.t("settings.more")); Text(I18n.t("settings.more_summary"), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Icon(Icons.Default.ChevronRight, null)
                         }
                     }
 

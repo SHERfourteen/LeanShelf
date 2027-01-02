@@ -14,7 +14,8 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,8 +50,7 @@ internal fun ReaderBottomPanel(
     modifier: Modifier = Modifier,
     moreMenuOpen: Boolean = false,
     onMoreMenuChange: (Boolean) -> Unit = {},
-    bookmarked: Boolean = false,
-    onShowBookmarks: () -> Unit = {},
+    onOpenMoreSettings: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -74,8 +74,8 @@ internal fun ReaderBottomPanel(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ReaderPanelItem(Modifier.weight(1f), if (readerNight) Icons.Default.LightMode else Icons.Default.DarkMode,
                     I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { onToggleDayNight() }
-                ReaderPanelItem(Modifier.weight(1f), if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, I18n.t("annotations.bookmarks")) { onClosePanel(); onShowBookmarks() }
-                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Settings, I18n.t("settings.title")) { onClosePanel(); onOpenSettings() }
+                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Palette, I18n.t("settings.appearance_title")) { onClosePanel(); onOpenSettings() }
+                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Tune, I18n.t("settings.more")) { onClosePanel(); onOpenMoreSettings() }
                 Box(Modifier.weight(1f)) {
                     ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { onMoreMenuChange(true) }
                     DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { onMoreMenuChange(false) }) {

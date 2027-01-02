@@ -25,32 +25,11 @@ class TocSwipeLogicTest {
         return last.copy(openToc = last.openToc && opens == 1)
     }
 
-    @Test fun startExclusionProtectsSystemBackStripOnLeftDrawerSide() {
-        assertTrue(isTocSwipeStartExcluded(0f, 400f, 24f, tocOnRight = false))
-        assertTrue(isTocSwipeStartExcluded(23.9f, 400f, 24f, tocOnRight = false))
-        assertFalse(isTocSwipeStartExcluded(24f, 400f, 24f, tocOnRight = false))
-        assertFalse(isTocSwipeStartExcluded(100f, 400f, 24f, tocOnRight = false))
-    }
-
-    @Test fun startExclusionProtectsSystemBackStripOnRightDrawerSide() {
-        assertTrue(isTocSwipeStartExcluded(400f, 400f, 24f, tocOnRight = true))
-        assertTrue(isTocSwipeStartExcluded(376.1f, 400f, 24f, tocOnRight = true))
-        assertFalse(isTocSwipeStartExcluded(376f, 400f, 24f, tocOnRight = true))
-        assertFalse(isTocSwipeStartExcluded(300f, 400f, 24f, tocOnRight = true))
-    }
-
-    @Test fun leftDrawerOpensWithRightwardSwipeAndNotOutwardSwipe() {
-        val result = swipe(false, 20f to 1f, 28f to 2f)
-        assertTrue(result.openToc)
-        assertTrue(result.state.triggered)
-        assertFalse(swipe(false, -20f to 0f, -40f to 0f).openToc)
-    }
-
-    @Test fun rightDrawerOpensWithLeftwardSwipeAndNotOutwardSwipe() {
-        val result = swipe(true, -20f to -1f, -28f to -2f)
-        assertTrue(result.openToc)
-        assertTrue(result.state.triggered)
-        assertFalse(swipe(true, 20f to 0f, 40f to 0f).openToc)
+    @Test fun horizontalSwipeTriggersInEitherDirectionRegardlessOfDrawerSide() {
+        assertTrue(swipe(false, 20f to 1f, 28f to 2f).openToc)
+        assertTrue(swipe(false, -20f to -1f, -28f to -2f).openToc)
+        assertTrue(swipe(true, 20f to 0f, 28f to 1f).openToc)
+        assertTrue(swipe(true, -20f to 1f, -28f to 2f).openToc)
     }
 
     @Test fun verticalScrollDominanceCancelsTrackingPermanently() {
@@ -75,11 +54,21 @@ class TocSwipeLogicTest {
         assertFalse(swipe(false, 60f to 0f, canOpen = false).openToc)
     }
 
-    @Test fun inwardSwipeFromEitherHalfOpensTheOppositeDrawers() {
-        assertEquals(ReaderDrawerSide.Toc, readerDrawerSideForInwardSwipe(100f, 400f, tocOnRight = false))
-        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerSideForInwardSwipe(300f, 400f, tocOnRight = false))
-        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerSideForInwardSwipe(100f, 400f, tocOnRight = true))
-        assertEquals(ReaderDrawerSide.Toc, readerDrawerSideForInwardSwipe(300f, 400f, tocOnRight = true))
+    @Test fun swipeDirectionSelectsDrawerAcrossTheWholeReader() {
+        // Default (TOC left, bookmarks right): swipe right -> TOC, swipe left -> bookmarks.
+        assertEquals(ReaderDrawerSide.Toc, readerDrawerForSwipeDirection(60f, tocOnRight = false))
+        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerForSwipeDirection(-60f, tocOnRight = false))
+        // Left-handed setting (TOC right): mirror sides by swipe direction.
+        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerForSwipeDirection(60f, tocOnRight = true))
+        assertEquals(ReaderDrawerSide.Toc, readerDrawerForSwipeDirection(-60f, tocOnRight = true))
+        assertEquals(null, readerDrawerForSwipeDirection(0f, tocOnRight = false))
+    }
+
+    @Test fun swipeFromRightHalfMovingRightStillTriggersAndMapsToLeftDrawer() {
+        // Even on the right half moving outward (rightward), the gesture tracks and maps by direction.
+        val result = swipe(false, 20f to 1f, 30f to 1f)
+        assertTrue(result.openToc)
+        assertEquals(ReaderDrawerSide.Toc, readerDrawerForSwipeDirection(result.state.dx, tocOnRight = false))
     }
 
     @Test fun downwardPullAtTopTriggersOnceAndVerticalScrollCancelStopsIt() {

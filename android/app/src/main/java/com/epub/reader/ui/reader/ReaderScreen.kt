@@ -155,8 +155,6 @@ internal fun ReaderScreen(
     val layoutDirection = LocalLayoutDirection.current
     val statusBarHeightDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val tocOnRight = settings.tocSide == "right"
-    val sysGestureLeftPx = WindowInsets.systemGestures.getLeft(density, layoutDirection)
-    val sysGestureRightPx = WindowInsets.systemGestures.getRight(density, layoutDirection)
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
     fun immersiveStatusText() = SimpleDateFormat("HH:mm", I18n.locale).format(Date())
     var bookmarkSnackText by remember { mutableStateOf<String?>(null) }
@@ -200,22 +198,12 @@ internal fun ReaderScreen(
                             }
                         }
                     }
-                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null, sysGestureLeftPx, sysGestureRightPx) {
+                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null) {
                         if (covered || selection.selectionMenuVisible || textSelection != null) return@pointerInput
                         val openThresholdPx = 48.dp.toPx()
                         val slopPx = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            val fromRight = down.position.x > size.width / 2f
-                            val sysGestureStartPx = if (fromRight) sysGestureRightPx else sysGestureLeftPx
-                            val exclusionPx = maxOf(24.dp.toPx(), sysGestureStartPx.toFloat())
-                            if (isTocSwipeStartExcluded(down.position.x, size.width.toFloat(), exclusionPx, fromRight)) {
-                                return@awaitEachGesture
-                            }
-                            val openDrawer = when (readerDrawerSideForInwardSwipe(down.position.x, size.width.toFloat(), tocOnRight)) {
-                                ReaderDrawerSide.Toc -> menu.toc
-                                ReaderDrawerSide.Bookmarks -> menu.bookmarks
-                            }
                             var gesture = TocSwipeGestureState()
                             while (gesture.tracking && !gesture.triggered) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -223,11 +211,16 @@ internal fun ReaderScreen(
                                 if (!change.pressed || change.isConsumed || event.changes.count { it.pressed } > 1) break
                                 val delta = change.positionChange()
                                 val update = reduceTocSwipeGesture(
-                                    gesture, delta.x, delta.y, fromRight, slopPx, openThresholdPx, canOpen = true,
+                                    gesture, delta.x, delta.y, tocOnRight, slopPx, openThresholdPx, canOpen = true,
                                 )
                                 gesture = update.state
                                 if (update.openToc) {
-                                    openDrawer()
+                                    val openDrawer = when (readerDrawerForSwipeDirection(gesture.dx, tocOnRight)) {
+                                        ReaderDrawerSide.Toc -> menu.toc
+                                        ReaderDrawerSide.Bookmarks -> menu.bookmarks
+                                        null -> null
+                                    }
+                                    openDrawer?.invoke()
                                     change.consume()
                                 }
                             }
@@ -461,7 +454,8 @@ internal fun ReaderScreen(
             val dismiss = { controls.panel = null }
             when (controls.panel) {
                 null -> Unit
-                ReaderPreferencePanel.Display -> ReaderSettingsSheet(settings, publication, appearance, dismiss)
+                ReaderPreferencePanel.Display -> ReaderSettingsSheet(settings, publication, appearance, dismiss, initialMore = false)
+                ReaderPreferencePanel.MoreSettings -> ReaderSettingsSheet(settings, publication, appearance, dismiss, initialMore = true)
                 ReaderPreferencePanel.Correction -> ReaderCorrectionSheet(corrections, menu.contribute, dismiss)
             }
             selection.Overlay(currentChapter, settings, annotations, dialog) { dialog = it }

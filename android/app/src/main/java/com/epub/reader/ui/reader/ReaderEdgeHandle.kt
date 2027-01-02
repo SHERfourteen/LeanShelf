@@ -5,13 +5,15 @@ import kotlin.math.abs
 
 internal enum class ReaderDrawerSide { Toc, Bookmarks }
 
-/** Which drawer an inward horizontal swipe opens, based on the half of the screen where it starts. */
-internal fun readerDrawerSideForInwardSwipe(
-    downX: Float,
-    width: Float,
+/** Drawer opened by a horizontal swipe anywhere in the reader, based purely on swipe direction. */
+internal fun readerDrawerForSwipeDirection(
+    deltaX: Float,
     tocOnRight: Boolean,
-): ReaderDrawerSide =
-    if ((downX > width / 2f) == tocOnRight) ReaderDrawerSide.Toc else ReaderDrawerSide.Bookmarks
+): ReaderDrawerSide? = when {
+    deltaX > 0f -> if (tocOnRight) ReaderDrawerSide.Bookmarks else ReaderDrawerSide.Toc
+    deltaX < 0f -> if (tocOnRight) ReaderDrawerSide.Toc else ReaderDrawerSide.Bookmarks
+    else -> null
+}
 
 internal data class TocSwipeGestureState(
     val tracking: Boolean = true,
@@ -25,15 +27,7 @@ internal data class TocSwipeGestureUpdate(
     val openToc: Boolean,
 )
 
-/** The outermost [exclusionPx] strip on the drawer side belongs exclusively to system back gestures. */
-internal fun isTocSwipeStartExcluded(
-    downX: Float,
-    width: Float,
-    exclusionPx: Float,
-    tocOnRight: Boolean,
-): Boolean = if (tocOnRight) downX > width - exclusionPx else downX < exclusionPx
-
-/** Pure gesture reduction; callers observe pointer events without consuming them. */
+/** Pure horizontal swipe reduction in either direction; vertical scroll dominance cancels. */
 internal fun reduceTocSwipeGesture(
     state: TocSwipeGestureState,
     deltaX: Float,
@@ -46,12 +40,11 @@ internal fun reduceTocSwipeGesture(
     if (!state.tracking || state.triggered) return TocSwipeGestureUpdate(state, openToc = false)
     val dx = state.dx + deltaX
     val dy = state.dy + deltaY
-    val inwardDx = if (tocOnRight) -dx else dx
     val next = when {
         abs(dy) > abs(dx) && abs(dy) > touchSlopPx ->
             state.copy(tracking = false, dx = dx, dy = dy)
-        canOpen && inwardDx > touchSlopPx && inwardDx >= openThresholdPx &&
-            abs(inwardDx) > abs(dy) * 1.2f ->
+        canOpen && abs(dx) > touchSlopPx && abs(dx) >= openThresholdPx &&
+            abs(dx) > abs(dy) * 1.2f ->
             state.copy(triggered = true, dx = dx, dy = dy)
         else -> state.copy(dx = dx, dy = dy)
     }

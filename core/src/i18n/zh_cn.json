@@ -60,6 +60,7 @@
   "reader.select_book_hint": "从书库中选择一本书开始阅读",
   "reader.no_content": "没有内容",
   "toc.title": "目录",
+  "toc.summary": "共 {} 章 · 当前 {}",
   "about.lean_tagline": "简洁、专注的本地阅读器",
   "about.lean_based_on": "基于 zhongbai2333 的 RustEpubReader 修改，遵循 Apache License 2.0 许可。",
   "about.lean_based_on_short": "基于 RustEpubReader · Apache-2.0",

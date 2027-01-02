@@ -23,6 +23,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
@@ -267,27 +270,6 @@ fun LibraryScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                     }
-                    IconButton(onClick = { onSearchActiveChange(true) }) {
-                        Icon(Icons.Default.Search, I18n.t("ui.search_books"))
-                    }
-                    IconButton(onClick = onOpenFilePicker) {
-                        Icon(Icons.Default.Add, I18n.t("ui.import"))
-                    }
-                    Box {
-                        IconButton(onClick = { showMore = true }) {
-                            Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"))
-                        }
-                        DropdownMenu(showMore, { showMore = false }) {
-                            DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showMore = false; onReceiveBooks() })
-                            DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
-                            DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
-                            DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
-                            DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
-                            DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
-                            DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
-                            DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
-                        }
-                    }
                 }
             }
         }
@@ -296,6 +278,7 @@ fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
+        Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -311,7 +294,7 @@ fun LibraryScreen(
                     }
                 }
             },
-            // The shelf has no floating bottom bar; content keeps normal page margins.
+            // Floating bottom action bar is overlaid; content reserves room below the last row.
             modifier = Modifier.fillMaxSize().padding(
                 start = padding.calculateStartPadding(layoutDirection),
                 top = padding.calculateTopPadding(),
@@ -325,7 +308,7 @@ fun LibraryScreen(
                     start = ReaderGeometry.PageInset,
                     top = ReaderGeometry.PageInset,
                     end = ReaderGeometry.PageInset,
-                    bottom = ReaderGeometry.PageInset + padding.calculateBottomPadding(),
+                    bottom = ReaderGeometry.PageInset + padding.calculateBottomPadding() + 76.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(ReaderGeometry.BlockGap),
                 verticalArrangement = Arrangement.spacedBy(if (listMode) 8.dp else 14.dp),
@@ -460,6 +443,49 @@ fun LibraryScreen(
                     )
                 }
             }
+        }
+        Row(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp, start = 20.dp, end = 20.dp)
+                .widthIn(max = 320.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val itemModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSearchActiveChange(true) }
+            Column(itemModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Search, contentDescription = I18n.t("ui.search_books"))
+                Text(I18n.t("ui.search_books"), fontSize = 10.sp, maxLines = 1)
+            }
+            val importModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenFilePicker)
+            Column(importModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Add, contentDescription = I18n.t("ui.import"))
+                Text(I18n.t("ui.import"), fontSize = 10.sp, maxLines = 1)
+            }
+            Box(Modifier.weight(1f)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { showMore = true }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Default.MoreHoriz, contentDescription = I18n.t("ui.more"))
+                    Text(I18n.t("ui.more"), fontSize = 10.sp, maxLines = 1)
+                }
+                DropdownMenu(showMore, { showMore = false }) {
+                    DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showMore = false; onReceiveBooks() })
+                    DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
+                    DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
+                    DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
+                    DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
+                    DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
+                    DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
+                    DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
+                }
+            }
+        }
         }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(I18n.t("manage.delete")) }, text = { Text(I18n.t("manage.delete_note")) }, confirmButton = {
