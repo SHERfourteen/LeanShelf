@@ -1,7 +1,9 @@
 //! Native publication presentation. Canonical blocks are never renumbered.
 pub use super::native_css::Dimension;
 use super::native_css::{cascade, rules};
-pub use super::native_typography::{InlinePresentation, ListLine, NativeNote, Ruby, TableRow};
+pub use super::native_typography::{
+    InlinePresentation, ListLine, NativeNote, Ruby, TableCell, TableRow,
+};
 use super::ContentBlock;
 use scraper::{ElementRef, Html, Selector};
 use serde::{Deserialize, Serialize};

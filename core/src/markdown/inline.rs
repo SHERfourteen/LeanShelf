@@ -278,7 +278,9 @@ fn parse_range(
                         let id = id.trim();
                         if !id.is_empty() {
                             let number = ctx.footnote_number(id);
-                            push_piece(out, format!("[{number}]"), st);
+                            let mut ref_style = st.clone();
+                            ref_style.link = Some(format!("reader-footnote-ref:{number}"));
+                            push_piece(out, format!("[{number}]"), &ref_style);
                             i = close + 1;
                             continue;
                         }

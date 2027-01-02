@@ -101,6 +101,7 @@ internal fun rememberPublication(path: String): ReaderPublication {
 internal fun ReaderPublication.linkHandler(
     path: String, book: EpubBook, chapter: Int, reviewChapters: Set<Int>,
     openReview: (Int, String?) -> Unit, jump: (Int) -> Unit, showNote: (NativeNote) -> Unit,
+    jumpToBlock: (Int, Int) -> Unit = { ch, _ -> jump(ch) },
 ): (String) -> Unit = key(path, chapter) {
     val handler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -120,6 +121,12 @@ internal fun ReaderPublication.linkHandler(
             }
             link.startsWith("reader-event:") ->
                 link.removePrefix("reader-event:").toIntOrNull()?.let { record(chapter, it) }
+            link.startsWith("reader-anchor:") -> {
+                val parts = link.removePrefix("reader-anchor:").split(':')
+                val targetChapter = parts.getOrNull(0)?.toIntOrNull()
+                val targetBlock = parts.getOrNull(1)?.toIntOrNull()
+                if (targetChapter != null && targetBlock != null) jumpToBlock(targetChapter, targetBlock)
+            }
             else -> task = scope.launch {
                 val external = listOf("https://", "http://", "mailto:", "tel:").any { link.startsWith(it, true) }
                 val target = if (external) -1 else withContext(Dispatchers.IO) {

@@ -10,8 +10,8 @@ mod inline;
 #[cfg(test)]
 mod tests;
 
-use crate::epub::chapter::{Chapter, ContentBlock, InlineStyle, TextSpan, TocEntry};
-use crate::epub::native::{ListLine, NativeStyle};
+use crate::epub::chapter::{Chapter, ContentBlock, TextSpan, TocEntry};
+use crate::epub::native::NativeStyle;
 use crate::epub::EpubBook;
 use blocks::{MdNode, ParsedDocument};
 use std::collections::{HashMap, HashSet};
@@ -173,11 +173,7 @@ fn build_chapters(
     if chapters.is_empty() {
         chapters.push(make_chapter(book_title.to_string(), Vec::new()));
     }
-    if !footnotes.is_empty() {
-        if let Some(last) = chapters.last_mut() {
-            append_footnotes(last, footnotes);
-        }
-    }
+    place_footnotes_by_chapter(&mut chapters, footnotes);
     let toc = chapters
         .iter()
         .enumerate()
@@ -264,52 +260,48 @@ fn node_to_block(node: MdNode) -> ContentBlock {
     }
 }
 
-fn append_footnotes(chapter: &mut Chapter, footnotes: &[(usize, String)]) {
-    chapter.blocks.push(ContentBlock::Heading {
-        native_style: NativeStyle::default(),
-        level: 3,
-        spans: vec![plain_span("注释")],
-        anchor_id: None,
-    });
-    let mut spans: Vec<TextSpan> = Vec::new();
-    let mut lines: Vec<ListLine> = Vec::new();
-    let mut offset = 0usize;
-    for (idx, (number, text)) in footnotes.iter().enumerate() {
-        let text = text.trim().to_string();
-        let len = text.chars().count();
-        lines.push(ListLine {
-            start: offset,
-            end: offset + len,
-            text: text.clone(),
-            depth: 1,
-            marker: format!("{number}."),
-        });
-        if !text.is_empty() {
-            spans.push(plain_span(&text));
-        }
-        offset += len;
-        if idx + 1 < footnotes.len() {
-            spans.push(plain_span("\n"));
-            offset += 1;
+/// Resolve inline footnote references to chapter-local anchors and append each
+/// chapter's own definitions at the end of that chapter, with back-links.
+fn place_footnotes_by_chapter(chapters: &mut [Chapter], footnotes: &[(usize, String)]) {
+    if footnotes.is_empty() {
+        return;
+    }
+    let mut references: HashMap<usize, (usize, usize)> = HashMap::new();
+    let mut chapter_numbers: Vec<Vec<usize>> = vec![Vec::new(); chapters.len()];
+    for (ci, chapter) in chapters.iter_mut().enumerate() {
+        for (bi, block) in chapter.blocks.iter_mut().enumerate() {
+            let Some(spans) = block_spans_mut(block) else {
+                continue;
+            };
+            for span in spans.iter_mut() {
+                let Some(number) = span
+                    .link_url
+                    .as_deref()
+                    .and_then(|url| url.strip_prefix("reader-footnote-ref:"))
+                    .and_then(|raw| raw.parse::<usize>().ok())
+                else {
+                    continue;
+                };
+                span.link_url = Some(format!("reader-anchor:{ci}:{bi}"));
+                references.entry(number).or_insert((ci, bi));
+                if !chapter_numbers[ci].contains(&number) {
+                    chapter_numbers[ci].push(number);
+                }
+            }
         }
     }
-    let style = NativeStyle {
-        list: lines,
-        list_depth: 0,
-        ..Default::default()
-    };
-    chapter.blocks.push(ContentBlock::Paragraph {
-        native_style: style,
-        spans,
-        anchor_id: None,
-    });
+    for (ci, numbers) in chapter_numbers.iter().enumerate() {
+        if numbers.is_empty() {
+            continue;
+        }
+        let nodes = blocks::footnote_nodes(numbers, footnotes, &references);
+        chapters[ci].blocks.extend(render_nodes(nodes));
+    }
 }
 
-fn plain_span(text: &str) -> TextSpan {
-    TextSpan {
-        text: text.to_string(),
-        style: InlineStyle::Normal,
-        link_url: None,
-        correction: None,
+fn block_spans_mut(block: &mut ContentBlock) -> Option<&mut Vec<TextSpan>> {
+    match block {
+        ContentBlock::Heading { spans, .. } | ContentBlock::Paragraph { spans, .. } => Some(spans),
+        _ => None,
     }
 }

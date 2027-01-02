@@ -55,6 +55,7 @@ internal fun ReaderScreen(
     menu: ReaderMenuActions,
     onChapterChange: (Int) -> Unit,
     onJumpToChapter: (Int) -> Unit,
+    onJumpToBlock: (Int, Int) -> Unit,
     syncingProgress: Boolean,
     hostCovered: Boolean,
     onPageVisibilityChange: (Boolean) -> Unit,
@@ -77,6 +78,7 @@ internal fun ReaderScreen(
     val onLinkClick = publication.linkHandler(
         bookPath, book, currentChapter, reviewChapterIndices, onOpenReviewPanel, onJumpToChapter,
         showNote = { dialog = ReaderDialog.Footnote(it) },
+        jumpToBlock = onJumpToBlock,
     )
     val appearance = rememberReaderAppearance(settings)
     val controls = rememberSaveable(bookPath, saver = ReaderControls.saver) { ReaderControls() }
@@ -292,7 +294,7 @@ internal fun ReaderScreen(
                         modifier =
                             Modifier.fillMaxSize()
                                 .padding(
-                                    top = if (controls.visible) statusBarHeightDp else 0.dp,
+                                    top = 0.dp,
                                     bottom = 0.dp,
                                 )
                                 .pointerInput(

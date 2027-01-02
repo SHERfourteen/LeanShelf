@@ -157,8 +157,24 @@ internal fun ContentBlockView(
         native.table?.let { table ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 for (cell in table.cells) {
+                    val cellAnnotated = if (cell.spans.isNotEmpty()) {
+                        buildSpanAnnotatedString(
+                            spans = cell.spans,
+                            fontSize = fontSize,
+                            textColor = textColor,
+                            linkColor = linkColor,
+                            fontFamily = fontFamily,
+                            overrideWeight = if (cell.header) FontWeight.Bold else null,
+                            baseWeight = fontWeight,
+                            onLinkClick = onLinkClick,
+                            native = NativeStyle(inline = cell.inlineStyles),
+                            latinFamily = latinFamily,
+                        )
+                    } else {
+                        mixedScriptText(cell.text, fontFamily, latinFamily)
+                    }
                     Text(
-                        mixedScriptText(cell.text, fontFamily, latinFamily),
+                        cellAnnotated,
                         color = textColor, fontSize = fontSize.sp, fontFamily = fontFamily,
                         fontWeight = if (cell.header) FontWeight.Bold else fontWeight,
                         lineHeight = (fontSize * lineSpacing).sp,
@@ -170,7 +186,26 @@ internal fun ContentBlockView(
                         modifier = Modifier.weight(cell.span.toFloat()).fillMaxHeight()
                             .border(0.5.dp, textColor.copy(alpha = 0.25f))
                             .run { if (cell.header) background(textColor.copy(alpha = 0.06f)) else this }
-                            .padding(6.dp),
+                            .padding(6.dp)
+                            .pointerInput(cellAnnotated) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+                                    val up = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
+                                    val layout = cellAnnotated
+                                    if ((up.uptimeMillis - down.uptimeMillis) <= 220L &&
+                                        (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                                    ) {
+                                        val textLayout = textMeasurer.measure(layout, TextStyle(fontSize = fontSize.sp, fontFamily = fontFamily))
+                                        val offset = textLayout.getOffsetForPosition(up.position).coerceIn(0, layout.length)
+                                        val hits = layout.getStringAnnotations("URL", offset, offset)
+                                        if (hits.isNotEmpty()) {
+                                            onLinkClick(hits.last().item)
+                                            down.consume()
+                                            up.consume()
+                                        }
+                                    }
+                                }
+                            },
                     )
                 }
                 val missing = table.columns - table.cells.sumOf { it.span }

@@ -2,7 +2,7 @@
 
 use super::inline::{self, BangKind, InlineResult, ParseContext};
 use crate::epub::chapter::{InlineStyle, TextSpan};
-use crate::epub::native::{InlinePresentation, ListLine, NativeStyle, TableRow};
+use crate::epub::native::{InlinePresentation, ListLine, NativeStyle, TableCell, TableRow};
 use std::collections::HashMap;
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -1134,6 +1134,68 @@ fn render_list(items: &[ListItem], ctx: &mut ParseContext, out: &mut Vec<MdNode>
     });
 }
 
+/// Build a chapter-local footnote appendix with clickable back-links to each reference.
+pub fn footnote_nodes(
+    numbers: &[usize],
+    footnotes: &[(usize, String)],
+    references: &HashMap<usize, (usize, usize)>,
+) -> Vec<MdNode> {
+    let mut out = Vec::new();
+    out.push(MdNode::Heading {
+        level: 3,
+        spans: vec![plain_span("注释")],
+        inline: Vec::new(),
+    });
+    let mut spans: Vec<TextSpan> = Vec::new();
+    let mut inline: Vec<InlinePresentation> = Vec::new();
+    let mut offset = 0usize;
+    for (idx, &number) in numbers.iter().enumerate() {
+        let Some((_, text)) = footnotes.iter().find(|(n, _)| *n == number) else {
+            continue;
+        };
+        let label = format!("[{number}] ");
+        let back_link = references
+            .get(&number)
+            .map(|(ci, bi)| format!("reader-anchor:{ci}:{bi}"));
+        spans.push(TextSpan {
+            text: label,
+            style: InlineStyle::Normal,
+            link_url: back_link,
+            correction: None,
+        });
+        offset += format!("[{number}] ").chars().count();
+        let mut ctx = ParseContext::default();
+        let InlineResult {
+            spans: def_spans,
+            inline: def_inline,
+        } = inline::parse_inline(text, &mut ctx);
+        for mut item in def_inline {
+            item.start += offset;
+            item.end += offset;
+            inline.push(item);
+        }
+        spans.extend(def_spans);
+        offset += text.chars().count();
+        if idx + 1 < numbers.len() {
+            spans.push(plain_span("\n"));
+            offset += 1;
+        }
+    }
+    if !spans.is_empty() {
+        out.push(MdNode::Paragraph {
+            spans,
+            inline,
+            style: Box::new(NativeStyle {
+                before: Some(0.3),
+                after: Some(0.8),
+                indent: Some(0.0),
+                ..Default::default()
+            }),
+        });
+    }
+    out
+}
+
 fn render_table(
     header: &[String],
     aligns: &[Option<String>],
@@ -1143,6 +1205,7 @@ fn render_table(
 ) {
     let columns = header.len().max(1);
     let mut spans: Vec<TextSpan> = Vec::new();
+    let mut block_inline: Vec<InlinePresentation> = Vec::new();
     let mut table = TableRow {
         columns,
         ..Default::default()
@@ -1158,21 +1221,29 @@ fn render_table(
         let is_header = r == 0;
         for c in 0..columns {
             let raw = row.get(c).map(String::as_str).unwrap_or("");
-            let text = inline::plain_text(raw, ctx);
+            let InlineResult {
+                spans: cell_spans,
+                inline: cell_inline,
+            } = inline::parse_inline(raw, ctx);
+            let text: String = cell_spans.iter().map(|s| s.text.as_str()).collect();
             let len = text.chars().count();
             let align = aligns.get(c).cloned().flatten();
-            table.cells.push(Default::default());
-            if let Some(cell) = table.cells.last_mut() {
-                cell.start = offset;
-                cell.end = offset + len;
-                cell.text = text.clone();
-                cell.header = is_header;
-                cell.span = 1;
-                cell.align = align;
+            table.cells.push(TableCell {
+                start: offset,
+                end: offset + len,
+                text,
+                header: is_header,
+                span: 1,
+                align,
+                spans: cell_spans.clone(),
+                inline: cell_inline.clone(),
+            });
+            for mut item in cell_inline {
+                item.start += offset;
+                item.end += offset;
+                block_inline.push(item);
             }
-            if !text.is_empty() {
-                spans.push(plain_span(&text));
-            }
+            spans.extend(cell_spans);
             offset += len;
             if c + 1 < columns {
                 spans.push(plain_span("\t"));
@@ -1186,6 +1257,7 @@ fn render_table(
     }
     let style = NativeStyle {
         table: Some(table),
+        inline: block_inline,
         ..Default::default()
     };
     out.push(MdNode::Paragraph {

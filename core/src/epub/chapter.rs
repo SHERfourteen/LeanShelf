@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum InlineStyle {
     Normal,
     Bold,
@@ -10,7 +10,7 @@ pub enum InlineStyle {
     BoldItalic,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub enum CorrectionStatus {
     #[default]
     Pending,
@@ -19,7 +19,7 @@ pub enum CorrectionStatus {
     Ignored,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct CorrectionInfo {
     pub original: String,
     pub corrected: String,
@@ -30,7 +30,7 @@ pub struct CorrectionInfo {
     pub status: CorrectionStatus,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct TextSpan {
     pub text: String,
     pub style: InlineStyle,

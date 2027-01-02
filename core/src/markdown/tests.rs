@@ -332,19 +332,42 @@ fn footnotes_become_references_and_end_section() {
     let book = open_markdown_book(&path).unwrap();
     let blocks = &book.chapters[0].blocks;
     assert_eq!(blocks[0].source_text(), "Text[1] more[2].");
-    assert!(matches!(&blocks[1], ContentBlock::Heading { level: 3, .. }));
-    assert_eq!(blocks[1].source_text(), "注释");
-    let ContentBlock::Paragraph { native_style, .. } = &blocks[2] else {
-        panic!("expected footnote list");
+    let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+        panic!("expected reference paragraph");
     };
-    let texts: Vec<&str> = native_style.list.iter().map(|l| l.text.as_str()).collect();
-    assert_eq!(texts, vec!["First note", "Second note"]);
-    let markers: Vec<&str> = native_style
-        .list
+    assert!(spans
         .iter()
-        .map(|l| l.marker.as_str())
-        .collect();
-    assert_eq!(markers, vec!["1.", "2."]);
+        .any(|s| s.text == "[1]" && s.link_url.as_deref() == Some("reader-anchor:0:0")));
+    assert!(matches!(&blocks[1], ContentBlock::Heading { level: 4, .. }));
+    assert_eq!(blocks[1].source_text(), "注释");
+    assert_eq!(blocks[2].source_text(), "[1] First note\n[2] Second note");
+    let ContentBlock::Paragraph { spans, .. } = &blocks[2] else {
+        panic!("expected footnote definitions");
+    };
+    assert!(spans
+        .iter()
+        .any(|s| s.text == "[1] " && s.link_url.as_deref() == Some("reader-anchor:0:0")));
+}
+
+#[test]
+fn footnotes_stay_in_their_own_chapter_with_backlinks() {
+    let path = write_md("# 第一章\n\n第一章引用[^a]。\n\n# 第二章\n\n第二章引用[^b]。\n\n[^a]: 第一章注释\n[^b]: 第二章注释\n");
+    let book = open_markdown_book(&path).unwrap();
+    assert_eq!(book.chapters.len(), 2);
+    let first = &book.chapters[0].blocks;
+    let second = &book.chapters[1].blocks;
+    assert_eq!(first[0].source_text(), "第一章引用[1]。");
+    assert_eq!(first[1].source_text(), "注释");
+    assert_eq!(first[2].source_text(), "[1] 第一章注释");
+    assert_eq!(second[0].source_text(), "第二章引用[2]。");
+    assert_eq!(second[1].source_text(), "注释");
+    assert_eq!(second[2].source_text(), "[2] 第二章注释");
+    let ContentBlock::Paragraph { spans, .. } = &second[2] else {
+        panic!("expected chapter 2 footnote");
+    };
+    assert!(spans
+        .iter()
+        .any(|s| s.text == "[2] " && s.link_url.as_deref() == Some("reader-anchor:1:0")));
 }
 
 #[test]

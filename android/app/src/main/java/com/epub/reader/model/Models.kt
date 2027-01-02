@@ -347,7 +347,7 @@ data class FullBookConfig(
 @Serializable data class NativeInline(val start:Int,val end:Int,val size:Float?=null,val color:String?=null,val family:String?=null,val bold:Boolean?=null,val italic:Boolean?=null,val underline:Boolean=false,val strike:Boolean=false,val hidden:Boolean=false,val baseline:Float=0f,@SerialName("small_caps")val smallCaps:Boolean=false,val note:String?=null)
 @Serializable data class NativeList(val start:Int,val end:Int,val text:String,val depth:Int,val marker:String)
 @Serializable data class NativeRuby(val start:Int,val end:Int,val text:String)
-@Serializable data class NativeCell(val start:Int,val end:Int,val text:String,val header:Boolean=false,val span:Int=1,val align:String?=null)
+@Serializable data class NativeCell(val start:Int,val end:Int,val text:String,val header:Boolean=false,val span:Int=1,val align:String?=null,val spans:List<TextSpan> = emptyList(),@SerialName("inline") val inlineStyles:List<NativeInline> = emptyList())
 @Serializable data class NativeTable(val cells:List<NativeCell>,val columns:Int)
 @Serializable data class NativeNote(val text:String,val href:String)
 @Serializable data class NativeStyle(

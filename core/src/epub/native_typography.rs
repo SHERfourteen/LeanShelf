@@ -43,6 +43,10 @@ pub struct TableCell {
     pub header: bool,
     pub span: usize,
     pub align: Option<String>,
+    #[serde(default)]
+    pub spans: Vec<crate::epub::chapter::TextSpan>,
+    #[serde(default)]
+    pub inline: Vec<InlinePresentation>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct TableRow {
@@ -552,6 +556,7 @@ fn table(style: &mut NativeStyle, elem: ElementRef<'_>, source: &str, rules: &[R
                     .unwrap_or(1)
                     .clamp(1, 12),
                 align: None,
+                ..Default::default()
             });
             continue;
         }
@@ -576,6 +581,7 @@ fn table(style: &mut NativeStyle, elem: ElementRef<'_>, source: &str, rules: &[R
             header: cell.value().name() == "th",
             span,
             align: computed.props.get("text-align").cloned(),
+            ..Default::default()
         });
         search += end;
     }

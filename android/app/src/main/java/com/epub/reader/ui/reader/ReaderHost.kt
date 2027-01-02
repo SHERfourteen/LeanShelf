@@ -109,6 +109,7 @@ internal fun ReaderHost(
             corrections = vm.corrections, menu = menu,
             onChapterChange = { vm.goToChapter(it, remember = false) },
             onJumpToChapter = { vm.goToChapter(it) },
+            onJumpToBlock = { ch, block -> vm.goToPosition(ch, block, 0, scalarOffset = true) },
             syncingProgress = vm.github.running,
             hostCovered = covered, onPageVisibilityChange = vm::showReadingPage,
             reviewChapterIndices = vm.reviewChapterIndices,
