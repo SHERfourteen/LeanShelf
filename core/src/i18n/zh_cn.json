@@ -60,7 +60,7 @@
   "reader.select_book_hint": "从书库中选择一本书开始阅读",
   "reader.no_content": "没有内容",
   "toc.title": "目录",
-  "toc.summary": "共 {} 章 · 当前 {}",
+  "toc.summary": "共 {} 章 · 进度 {}",
   "reader.group_display": "显示",
   "reader.group_find": "查找",
   "reader.group_annotate": "标注",

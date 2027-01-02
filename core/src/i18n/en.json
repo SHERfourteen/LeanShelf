@@ -60,7 +60,7 @@
   "reader.select_book_hint": "Select a book from library to start reading",
   "reader.no_content": "No Content",
   "toc.title": "Contents",
-  "toc.summary": "{} chapters · Current {}",
+  "toc.summary": "{} chapters · {} overall",
   "reader.group_display": "Display",
   "reader.group_find": "Find",
   "reader.group_annotate": "Annotate",

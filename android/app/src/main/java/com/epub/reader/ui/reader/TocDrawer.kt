@@ -285,9 +285,11 @@ fun TocDrawerContent(
                                         .height(2.dp).clip(RoundedCornerShape(2.dp))
                                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                 ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0.03f, 1f)).background(AccentBlue),
-                                    )
+                                    if (frac > 0f) {
+                                        Box(
+                                            modifier = Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(AccentBlue),
+                                        )
+                                    }
                                 }
                             }
                         }
