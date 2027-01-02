@@ -29,9 +29,8 @@ fn all_text(blocks: &[ContentBlock]) -> String {
 
 #[test]
 fn frontmatter_extracts_title_author_and_is_not_body() {
-    let path = write_md(
-        "---\ntitle: \"My Book\"\nauthor: 张三\ntags: [a, b]\n---\n# 第一章\n\n正文\n",
-    );
+    let path =
+        write_md("---\ntitle: \"My Book\"\nauthor: 张三\ntags: [a, b]\n---\n# 第一章\n\n正文\n");
     let (title, author) = read_markdown_metadata(&path).unwrap();
     assert_eq!(title, "My Book");
     assert_eq!(author, "张三");
@@ -108,13 +107,22 @@ fn inline_styles_and_annotations() {
         "# T\n**bold** *italic* ***both*** ~~del~~ ==hi== `code` [link](https://example.com)\n",
     );
     let book = open_markdown_book(&path).unwrap();
-    let ContentBlock::Paragraph { spans, native_style, .. } = &book.chapters[0].blocks[0] else {
+    let ContentBlock::Paragraph {
+        spans,
+        native_style,
+        ..
+    } = &book.chapters[0].blocks[0]
+    else {
         panic!("expected paragraph");
     };
     let source: String = spans.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(source, "bold italic both del hi code link");
-    assert!(spans.iter().any(|s| s.text == "bold" && matches!(&s.style, InlineStyle::Bold)));
-    assert!(spans.iter().any(|s| s.text == "italic" && matches!(&s.style, InlineStyle::Italic)));
+    assert!(spans
+        .iter()
+        .any(|s| s.text == "bold" && matches!(&s.style, InlineStyle::Bold)));
+    assert!(spans
+        .iter()
+        .any(|s| s.text == "italic" && matches!(&s.style, InlineStyle::Italic)));
     assert!(spans
         .iter()
         .any(|s| s.text == "both" && matches!(&s.style, InlineStyle::BoldItalic)));
@@ -122,8 +130,13 @@ fn inline_styles_and_annotations() {
         .iter()
         .any(|s| s.text == "link" && s.link_url.as_deref() == Some("https://example.com")));
     let chars: Vec<char> = source.chars().collect();
-    let slice = |item: &InlinePresentation| -> String { chars[item.start..item.end].iter().collect() };
-    let strike = native_style.inline.iter().find(|i| i.strike).expect("strike");
+    let slice =
+        |item: &InlinePresentation| -> String { chars[item.start..item.end].iter().collect() };
+    let strike = native_style
+        .inline
+        .iter()
+        .find(|i| i.strike)
+        .expect("strike");
     assert_eq!(slice(strike), "del");
     let highlight = native_style
         .inline
@@ -159,7 +172,11 @@ fn nested_and_task_and_ordered_lists() {
     let ContentBlock::Paragraph { native_style, .. } = &book.chapters[0].blocks[0] else {
         panic!("expected task list");
     };
-    let markers: Vec<&str> = native_style.list.iter().map(|l| l.marker.as_str()).collect();
+    let markers: Vec<&str> = native_style
+        .list
+        .iter()
+        .map(|l| l.marker.as_str())
+        .collect();
     assert_eq!(markers, vec!["☐", "☑"]);
     let texts: Vec<&str> = native_style.list.iter().map(|l| l.text.as_str()).collect();
     assert_eq!(texts, vec!["todo", "done"]);
@@ -169,7 +186,11 @@ fn nested_and_task_and_ordered_lists() {
     let ContentBlock::Paragraph { native_style, .. } = &book.chapters[0].blocks[0] else {
         panic!("expected ordered list");
     };
-    let markers: Vec<&str> = native_style.list.iter().map(|l| l.marker.as_str()).collect();
+    let markers: Vec<&str> = native_style
+        .list
+        .iter()
+        .map(|l| l.marker.as_str())
+        .collect();
     assert_eq!(markers, vec!["1.", "2."]);
 }
 
@@ -202,7 +223,10 @@ fn fenced_and_indented_code_blocks_use_pre_style() {
     };
     assert!(native_style.pre);
     assert_eq!(native_style.family.as_deref(), Some("monospace"));
-    assert_eq!(book.chapters[0].blocks[0].source_text(), "fn main() {}\n  x");
+    assert_eq!(
+        book.chapters[0].blocks[0].source_text(),
+        "fn main() {}\n  x"
+    );
 
     let path = write_md("    a\n    b\n");
     let book = open_markdown_book(&path).unwrap();
@@ -225,7 +249,12 @@ fn quote_and_callout_render_with_quote_style() {
 
     let path = write_md("> [!warning]- Title\n> body\n");
     let book = open_markdown_book(&path).unwrap();
-    let ContentBlock::Paragraph { native_style, spans, .. } = &book.chapters[0].blocks[0] else {
+    let ContentBlock::Paragraph {
+        native_style,
+        spans,
+        ..
+    } = &book.chapters[0].blocks[0]
+    else {
         panic!("expected callout title");
     };
     assert!(native_style.quote);
@@ -264,7 +293,11 @@ fn footnotes_become_references_and_end_section() {
     };
     let texts: Vec<&str> = native_style.list.iter().map(|l| l.text.as_str()).collect();
     assert_eq!(texts, vec!["First note", "Second note"]);
-    let markers: Vec<&str> = native_style.list.iter().map(|l| l.marker.as_str()).collect();
+    let markers: Vec<&str> = native_style
+        .list
+        .iter()
+        .map(|l| l.marker.as_str())
+        .collect();
     assert_eq!(markers, vec!["1.", "2."]);
 }
 
@@ -307,7 +340,10 @@ fn malformed_frontmatter_is_treated_as_body() {
     let path = write_md("---\ntitle: x\nno closing\n");
     let book = open_markdown_book(&path).unwrap();
     assert_eq!(book.title, "book");
-    assert!(matches!(&book.chapters[0].blocks[0], ContentBlock::Separator));
+    assert!(matches!(
+        &book.chapters[0].blocks[0],
+        ContentBlock::Separator
+    ));
     assert!(all_text(&book.chapters[0].blocks).contains("title: x"));
 }
 
@@ -359,7 +395,10 @@ fn reference_links_and_autolinks() {
     };
     assert_eq!(link("text").as_deref(), Some("https://ref.example"));
     assert_eq!(link("ref").as_deref(), Some("https://ref.example"));
-    assert_eq!(link("https://auto.example").as_deref(), Some("https://auto.example"));
+    assert_eq!(
+        link("https://auto.example").as_deref(),
+        Some("https://auto.example")
+    );
     assert_eq!(link("inl").as_deref(), Some("https://x.y"));
 }
 
@@ -368,7 +407,12 @@ fn math_degrades_to_monospace() {
     let path = write_md("inline $x^2$ here\n\n$$\na+b\n$$\n");
     let book = open_markdown_book(&path).unwrap();
     let blocks = &book.chapters[0].blocks;
-    let ContentBlock::Paragraph { spans, native_style, .. } = &blocks[0] else {
+    let ContentBlock::Paragraph {
+        spans,
+        native_style,
+        ..
+    } = &blocks[0]
+    else {
         panic!("expected paragraph");
     };
     let source: String = spans.iter().map(|s| s.text.as_str()).collect();
@@ -379,7 +423,10 @@ fn math_degrades_to_monospace() {
         .iter()
         .find(|i| i.family.as_deref() == Some("monospace"))
         .expect("math code");
-    assert_eq!(chars[code.start..code.end].iter().collect::<String>(), "x^2");
+    assert_eq!(
+        chars[code.start..code.end].iter().collect::<String>(),
+        "x^2"
+    );
     let ContentBlock::Paragraph { native_style, .. } = &blocks[1] else {
         panic!("expected block math");
     };

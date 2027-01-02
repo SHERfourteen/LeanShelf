@@ -54,7 +54,10 @@ pub fn open_markdown_book(path: &Path) -> Result<EpubBook, String> {
         .title
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| file_stem(path));
-    let base_dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+    let base_dir = path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
     let doc = blocks::parse_document(body, &base_dir);
     if doc.nodes.is_empty() {
         return Err("MD_EMPTY".to_string());

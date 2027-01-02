@@ -33,11 +33,22 @@ pub struct ParsedDocument {
 }
 
 enum Block {
-    Heading { level: u8, raw: String },
-    Paragraph { raw: String },
-    Code { text: String },
-    Quote { lines: Vec<String> },
-    List { items: Vec<ListItem> },
+    Heading {
+        level: u8,
+        raw: String,
+    },
+    Paragraph {
+        raw: String,
+    },
+    Code {
+        text: String,
+    },
+    Quote {
+        lines: Vec<String>,
+    },
+    List {
+        items: Vec<ListItem>,
+    },
     Table {
         header: Vec<String>,
         aligns: Vec<Option<String>>,

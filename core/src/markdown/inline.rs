@@ -84,7 +84,11 @@ pub fn plain_text(text: &str, ctx: &mut ParseContext) -> String {
 }
 
 pub fn normalize_label(label: &str) -> String {
-    label.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 pub fn is_image_name(path: &str) -> bool {
@@ -94,7 +98,10 @@ pub fn is_image_name(path: &str) -> bool {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg")
+    matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg"
+    )
 }
 
 pub fn split_embed(inner: &str) -> (&str, &str) {
@@ -129,7 +136,10 @@ pub fn parse_bang(chars: &[char], i: usize, end: usize) -> Option<BangToken> {
             let raw: String = chars[close + 2..rparen].iter().collect();
             let target = extract_url(&raw);
             return Some(BangToken {
-                kind: BangKind::Image { alt: alt.trim().to_string(), target },
+                kind: BangKind::Image {
+                    alt: alt.trim().to_string(),
+                    target,
+                },
                 after: rparen + 1,
             });
         }
@@ -274,10 +284,19 @@ fn parse_range(
                         }
                     }
                 }
-                if let Some(((inner_start, inner_end), after, url)) = parse_link(chars, i, end, ctx) {
+                if let Some(((inner_start, inner_end), after, url)) = parse_link(chars, i, end, ctx)
+                {
                     let mut inner_style = st.clone();
                     inner_style.link = Some(url);
-                    parse_range(chars, inner_start, inner_end, ctx, &inner_style, out, depth + 1);
+                    parse_range(
+                        chars,
+                        inner_start,
+                        inner_end,
+                        ctx,
+                        &inner_style,
+                        out,
+                        depth + 1,
+                    );
                     i = after;
                     continue;
                 }
@@ -335,7 +354,10 @@ fn push_piece(out: &mut Vec<Piece>, text: String, st: &Style) {
             return;
         }
     }
-    out.push(Piece { text, style: st.clone() });
+    out.push(Piece {
+        text,
+        style: st.clone(),
+    });
 }
 
 fn build(pieces: &[Piece]) -> InlineResult {
@@ -349,9 +371,9 @@ fn build(pieces: &[Piece]) -> InlineResult {
         }
         let style = inline_style(piece.style.bold, piece.style.italic);
         let link = piece.style.link.clone();
-        let merge = spans
-            .last()
-            .is_some_and(|last| style_eq(&last.style, &style) && last.link_url.as_deref() == link.as_deref());
+        let merge = spans.last().is_some_and(|last| {
+            style_eq(&last.style, &style) && last.link_url.as_deref() == link.as_deref()
+        });
         if merge {
             if let Some(last) = spans.last_mut() {
                 last.text.push_str(&piece.text);
@@ -450,7 +472,13 @@ fn find_delim_close(chars: &[char], from: usize, end: usize, c: char, k: usize) 
     None
 }
 
-fn find_emphasis_close(chars: &[char], from: usize, end: usize, c: char, k: usize) -> Option<usize> {
+fn find_emphasis_close(
+    chars: &[char],
+    from: usize,
+    end: usize,
+    c: char,
+    k: usize,
+) -> Option<usize> {
     let mut i = from;
     while i < end {
         if chars[i] == c {

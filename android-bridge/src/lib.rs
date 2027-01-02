@@ -1859,7 +1859,11 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_nativePresentation
         // quotes, code, inline emphasis) without an HTML presentation layer.
         let presentation = if presented.styles.is_empty() {
             reader_core::epub::native::NativePresentation {
-                styles: chapter.blocks.iter().map(|block| block.native_style()).collect(),
+                styles: chapter
+                    .blocks
+                    .iter()
+                    .map(|block| block.native_style())
+                    .collect(),
                 errors: presented.errors,
             }
         } else {
