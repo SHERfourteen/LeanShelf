@@ -100,8 +100,6 @@ fun LibraryScreen(
     onOpenStatistics: () -> Unit = {},
     syncing: Boolean = false,
     syncMeter: org.json.JSONObject? = null,
-    archivedBooks: List<org.json.JSONObject> = emptyList(),
-    onArchiveAction: (String,String) -> Unit = { _,_ -> },
     onCoverBounds: (String, Rect) -> Unit = { _, _ -> },
     shelfOrder: StableShelfOrder = remember { StableShelfOrder() },
     shelfRevision: Int = 0,
@@ -129,6 +127,7 @@ fun LibraryScreen(
     var managing by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmSingleDelete by remember { mutableStateOf<String?>(null) }
     var shareTargets by remember { mutableStateOf<List<String>>(emptyList()) }
     var renaming by remember { mutableStateOf<BookEntry?>(null) }
     var renameTitle by remember { mutableStateOf("") }
@@ -142,7 +141,6 @@ fun LibraryScreen(
     BackHandler(enabled = managing) { managing = false; selected = emptyList() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var showArchive by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showSortDisplay by rememberSaveable { mutableStateOf(false) }
     var showTagManager by rememberSaveable { mutableStateOf(false) }
@@ -286,7 +284,6 @@ fun LibraryScreen(
                             DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
                             DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
                             DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
-                            DropdownMenuItem(text = { Text(I18n.t("archive.title") + " (" + archivedBooks.size + ")") }, onClick = { showMore = false; showArchive = true })
                             DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
                             DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
                         }
@@ -339,7 +336,7 @@ fun LibraryScreen(
                         TextButton(onClick = { selected = emptyList() }) { Text(I18n.t("manage.clear"), maxLines = 1) }
                         TextButton(onClick = { categoryLayoutActive = true; categoryTargets = books.filter { it.uri in selected }.map { it.id } }, enabled = selected.isNotEmpty()) { Text(I18n.t("category.assign"), maxLines = 1) }
                         TextButton(onClick = { shareTargets = selected.toList() }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.share"), maxLines = 1) }
-                        TextButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("archive.action"), maxLines = 1) }
+                        TextButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.delete"), maxLines = 1) }
                         TextButton(onClick = { batchStatus = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_status"), maxLines = 1) }
                         TextButton(onClick = { batchName = ""; batchTag = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_tag"), maxLines = 1) }
                         TextButton(onClick = { batchName = ""; batchAuthor = true }, enabled = selected.isNotEmpty()) { Text(I18n.t("manage.batch_author"), maxLines = 1) }
@@ -449,7 +446,7 @@ fun LibraryScreen(
                         entry,
                         coverCache[entry.uri],
                         { if (managing) selected = if (entry.uri in selected) selected - entry.uri else selected + entry.uri else { focusManager.clearFocus(); keyboard?.hide(); onOpenBook(entry.uri, entry.lastChapter) } },
-                        { onRemoveBook(entry.uri) },
+                        { confirmSingleDelete = entry.uri },
                         managing, entry.uri in selected,
                         listMode = listMode,
                         onShare = { shareTargets = listOf(entry.uri) },
@@ -465,10 +462,14 @@ fun LibraryScreen(
             }
         }
     }
-    if (showArchive) ArchiveBooksSheet(archivedBooks,onArchiveAction) { showArchive=false }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(I18n.t("archive.confirm")) }, text = { Text(I18n.t("archive.note")) }, confirmButton = {
-        TextButton(onClick = { val deleting = selected; confirmDelete = false; selected = emptyList(); deleting.forEach(onRemoveBook) }) { Text(I18n.t("archive.action")) }
+    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(I18n.t("manage.delete")) }, text = { Text(I18n.t("manage.delete_note")) }, confirmButton = {
+        TextButton(onClick = { val deleting = selected; confirmDelete = false; selected = emptyList(); deleting.forEach(onRemoveBook) }) { Text(I18n.t("manage.delete")) }
     }, dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(I18n.t("settings.cancel")) } })
+    confirmSingleDelete?.let { uri ->
+        AlertDialog(onDismissRequest = { confirmSingleDelete = null }, title = { Text(I18n.t("manage.delete")) }, text = { Text(I18n.t("manage.delete_note")) }, confirmButton = {
+            TextButton(onClick = { confirmSingleDelete = null; onRemoveBook(uri) }) { Text(I18n.t("manage.delete")) }
+        }, dismissButton = { TextButton(onClick = { confirmSingleDelete = null }) { Text(I18n.t("settings.cancel")) } })
+    }
     if (shareTargets.isNotEmpty()) {
         val shareBooks = shareTargets.mapNotNull { uri -> books.find { it.uri == uri } }
         BookShareSendSheet(shareModel, shareBooks, coverCache, githubToken, githubAuthorized, onGithubLogin, exportingBooks,
@@ -704,7 +705,7 @@ private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete:
             DropdownMenuItem(text = { Text(I18n.t("book.rename")) }, onClick = { more = false; onRename() })
             DropdownMenuItem(text = { Text(I18n.t("category.assign")) }, onClick = { more = false; onClassify() })
             HorizontalDivider()
-            DropdownMenuItem(text = { Text(I18n.t("archive.action")) }, onClick = { more = false; onDelete() })
+            DropdownMenuItem(text = { Text(I18n.t("library.delete")) }, onClick = { more = false; onDelete() })
         }
     }
 }

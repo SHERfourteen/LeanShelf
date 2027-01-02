@@ -111,7 +111,6 @@ mod tests {
             downloaded: vec![],
             uploaded: 0,
             skipped: 0,
-            confirmed_archives: Default::default(),
             failed: vec![],
             next_retry_after: None,
             terminal_error: None,

@@ -27,11 +27,6 @@ pub enum MdNode {
     Separator,
 }
 
-pub struct ParsedDocument {
-    pub nodes: Vec<MdNode>,
-    pub footnotes: Vec<(usize, String)>,
-}
-
 enum Block {
     Heading {
         level: u8,
@@ -64,9 +59,15 @@ struct ListItem {
     indent: usize,
 }
 
+pub struct ParsedDocument {
+    pub nodes: Vec<MdNode>,
+    pub footnotes: Vec<(usize, String)>,
+}
+
 pub fn parse_document(body: &str, base_dir: &Path) -> ParsedDocument {
     let cleaned = strip_comments(body);
     let (blocks, refs, footnote_defs, footnote_order) = tokenize(&cleaned);
+    drop(cleaned);
     let mut ctx = ParseContext {
         refs,
         footnote_defs,

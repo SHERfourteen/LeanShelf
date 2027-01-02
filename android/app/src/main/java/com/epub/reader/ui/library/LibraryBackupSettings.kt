@@ -166,7 +166,6 @@ internal fun LibraryBackupSettings(vm: ReaderViewModel, modifier: Modifier = Mod
                             }
                             FlowRow(horizontalArrangement=Arrangement.spacedBy(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Text(I18n.tf1("backup.books",result.optInt("books").toString()))
-                                Text(I18n.tf1("backup.archived",result.optInt("archived").toString()))
                                 Text(android.text.format.Formatter.formatFileSize(context,result.optLong("file_bytes")))
                             }
                         }

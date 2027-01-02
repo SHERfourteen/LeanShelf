@@ -530,14 +530,14 @@ struct LibraryDesignView: View {
     let open: (LibraryEntry, String) -> Void
     var openSync: () -> Void = {}
     private enum ToolSheet: String, Identifiable {
-        case sortDisplay, archive, statistics, settings
+        case sortDisplay, statistics, settings
         var id: String { rawValue }
     }
     @State private var toolSheet: ToolSheet?
     @State private var importing = false
     @State private var managing = false
     @State private var selected = Set<String>()
-    @State private var confirmingArchive = false
+    @State private var confirmingDelete = false
     @State private var bookShareSelection: BookShareSelection?
     @State private var renaming: LibraryEntry?
     @State private var renameTitle = ""
@@ -583,7 +583,7 @@ struct LibraryDesignView: View {
                             HStack {
                                 Button(L("category.assign"), systemImage: "folder") { categoryTargets = BookShareSelection(ids: Array(selected)) }
                                 Button(L("manage.share"), systemImage: "square.and.arrow.up") { bookShareSelection = BookShareSelection(ids: books.filter { selected.contains($0.id) }.map(\.id)) }
-                                Button(L("archive.action"), systemImage: "archivebox") { confirmingArchive = true }
+                                Button(L("manage.delete"), systemImage: "trash") { confirmingDelete = true }
                             }.disabled(selected.isEmpty || library.busy).buttonStyle(.bordered)
                         }
                     }
@@ -618,7 +618,7 @@ struct LibraryDesignView: View {
                                         Button(L("book.rename"), systemImage: "pencil") { renameTitle = book.title; renaming = book }
                                         Button(L("category.assign"), systemImage: "folder") { categoryTargets = BookShareSelection(ids: [book.id]) }
                                         Divider()
-                                        Button(L("archive.action"), systemImage: "archivebox") { selected = [book.id]; confirmingArchive = true }
+                                        Button(L("library.delete"), systemImage: "trash") { selected = [book.id]; confirmingDelete = true }
                                     } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                         .accessibilityLabel(L("reader.more_actions"))
                                 }
@@ -680,7 +680,6 @@ struct LibraryDesignView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(L("library.sort_display"), systemImage: "slider.horizontal.3") { toolSheet = .sortDisplay }
-                    Button(L("archive.title") + " (\(library.archived.count))", systemImage: "archivebox") { toolSheet = .archive }
                     Button(L("stats.title"), systemImage: "chart.bar") { toolSheet = .statistics }
                     Button(L("settings.title"), systemImage: "gearshape") { toolSheet = .settings }
                 } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel(L("reader.more_actions"))
@@ -689,7 +688,6 @@ struct LibraryDesignView: View {
         .sheet(item: $toolSheet) { sheet in
             switch sheet {
             case .sortDisplay: LibrarySortDisplayView(sortByTitle: $sortByTitle, listMode: $listMode)
-            case .archive: ArchiveLibraryView(library: library)
             case .settings: LibrarySettingsView(releases: releases, library:library, account:account, count: library.books.count)
             case .statistics:
                 NavigationStack {
@@ -709,10 +707,10 @@ struct LibraryDesignView: View {
             Button(L("settings.cancel"), role: .cancel) { renaming = nil }
         } message: { Text(L("book.rename_description")) }
         // A shelf-wide confirmation has no stable popover anchor after the book menu closes.
-        .alert(L("archive.confirm"), isPresented: $confirmingArchive) {
-            Button(L("archive.action")) { let ids = selected; Task { if await library.remove(ids) { selected.removeAll() } } }
+        .alert(L("manage.delete"), isPresented: $confirmingDelete) {
+            Button(L("manage.delete"), role: .destructive) { let ids = selected; Task { if await library.remove(ids) { selected.removeAll() } } }
             Button(L("share.cancel"), role: .cancel) {}
-        } message: { Text(L("archive.note")) }
+        } message: { Text(L("manage.delete_note")) }
         .onDisappear {if !bottomSearch {shelfOrder.reset()}}
         .onChange(of: categoryFilter) { _, _ in selected.removeAll() }
         .onChange(of: library.classification.categories.map(\.id)) { _, ids in if let id = categoryFilter, !id.isEmpty, !ids.contains(id) { categoryFilter = nil } }

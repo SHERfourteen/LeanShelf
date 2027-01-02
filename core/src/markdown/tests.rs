@@ -44,6 +44,28 @@ fn frontmatter_extracts_title_author_and_is_not_body() {
 }
 
 #[test]
+fn toc_exposes_h2_subsections_under_h1_chapters() {
+    let path =
+        write_md("# 第一章\n\n## 小节一\n正文\n## 小节二\n更多\n# 第二章\n\n## 小节三\n结尾\n");
+    let book = open_markdown_book(&path).unwrap();
+    let toc: Vec<(String, usize, u8)> = book
+        .toc
+        .iter()
+        .map(|e| (e.title.clone(), e.chapter_index, e.level))
+        .collect();
+    assert_eq!(
+        toc,
+        vec![
+            ("第一章".into(), 0, 1),
+            ("小节一".into(), 0, 2),
+            ("小节二".into(), 0, 2),
+            ("第二章".into(), 1, 1),
+            ("小节三".into(), 1, 2),
+        ]
+    );
+}
+
+#[test]
 fn h1_splits_chapters_and_builds_toc() {
     let path = write_md("# 第一章\nhello\n# 第二章\nworld\n");
     let book = open_markdown_book(&path).unwrap();

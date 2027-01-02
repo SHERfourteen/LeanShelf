@@ -3,7 +3,7 @@
 //!
 //! Everything lives in the same `library.json` catalog as `categories`, so the
 //! existing root lease (`access::lock`) and atomic save keep taxonomy consistent
-//! with reading progress, imports and archive/restore.
+//! with reading progress and imports.
 
 use super::{
     access, Author, AuthorRef, BookConfig, BookEntry, Library, ReadingStatus, Shelf, Tag, TagRef,

@@ -169,7 +169,6 @@ struct LibraryBackupView: View {
     }
     @ViewBuilder private func backupMetrics(_ summary:LibraryBackupSummary)->some View {
         Text(L("backup.books",summary.books))
-        Text(L("backup.archived",summary.archived))
         Text(ByteCountFormatter.string(fromByteCount:Int64(clamping:summary.file_bytes),countStyle:.file))
     }
     static func failureHint(_ detail:String)->String {

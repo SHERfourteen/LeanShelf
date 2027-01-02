@@ -1,5 +1,5 @@
 use super::*;
-use crate::library::{archive::ArchiveStore, Library};
+use crate::library::{DeletionStore, Library};
 use std::{
     fs,
     io::{Read, Seek, Write},
@@ -12,7 +12,6 @@ pub struct BackupSummary {
     pub manifest_sha256: String,
     pub schema_version: u32,
     pub books: usize,
-    pub archived: usize,
     pub files: usize,
     pub file_bytes: u64,
     pub created_at: u64,
@@ -24,8 +23,7 @@ impl Manifest {
                 &serde_json::to_vec(self).map_err(|_| "Cannot identify backup manifest")?,
             ),
             schema_version: self.schema_version,
-            books: self.books.iter().filter(|b| b.active).count(),
-            archived: self.books.iter().filter(|b| !b.active).count(),
+            books: self.books.len(),
             files: self.books.iter().filter(|b| b.included).count(),
             file_bytes: self
                 .books
@@ -94,15 +92,8 @@ pub fn export(root: &str, destination: &Path) -> Result<BackupSummary, String> {
         return Err("Choose a backup destination outside library storage".into());
     }
     let library = Library::load_from(root)?;
-    let archive = ArchiveStore::load(root)?;
-    let local_archived = archive
-        .records
-        .values()
-        .filter(|r| {
-            r.lifecycle.state == crate::library::archive::BookState::Archived && r.entry.is_some()
-        })
-        .count();
-    if library.books.len() + local_archived > MAX_BOOKS {
+    let deletions = DeletionStore::load(root)?;
+    if library.books.len() > MAX_BOOKS {
         return Err("Library backup exceeds book count limit".into());
     }
     let mut manifest = Manifest {
@@ -110,29 +101,16 @@ pub fn export(root: &str, destination: &Path) -> Result<BackupSummary, String> {
         schema_version: VERSION,
         created_at: crate::now_secs(),
         books: Vec::new(),
-        lifecycles: archive.states(),
+        lifecycles: deletions.states(),
         classification: library.classification.clone(),
         activity: Default::default(),
     };
     let mut paths = BTreeMap::new();
     let mut budget = MetadataBudget(1024);
     budget.claim(&manifest.lifecycles)?;
-    let mut entries: Vec<_> = library
-        .books
-        .iter()
-        .map(|e| (e.clone(), true, None))
-        .collect();
-    for record in archive
-        .records
-        .values()
-        .filter(|r| r.lifecycle.state == crate::library::archive::BookState::Archived)
-    {
-        if let Some(entry) = &record.entry {
-            entries.push((entry.clone(), false, Some(record.lifecycle.book.size)));
-        }
-    }
+    let entries: Vec<_> = library.books.iter().map(|e| (e.clone(), true)).collect();
     let total = entries.len();
-    for (index, (entry, active, missing_size)) in entries.into_iter().enumerate() {
+    for (index, (entry, _)) in entries.into_iter().enumerate() {
         progress::update(root, "collecting", index, total);
         for path in [
             root_path.join("books").join(format!("{}.json", entry.id)),
@@ -151,25 +129,12 @@ pub fn export(root: &str, destination: &Path) -> Result<BackupSummary, String> {
         // Never use a portable catalog to read arbitrary external files.
         let included = match fs::symlink_metadata(path) {
             Ok(m) if m.is_file() && !m.file_type().is_symlink() => true,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !active => false,
             _ => return Err("Cannot read managed publication; backup cancelled".into()),
         };
-        let (hash, size) = if included {
-            (
-                crate::file_hash(&entry.path)?,
-                fs::metadata(path)
-                    .map_err(|_| "Cannot read book size")?
-                    .len(),
-            )
-        } else {
-            (
-                config
-                    .file_hash
-                    .clone()
-                    .ok_or("Archived publication has no hash")?,
-                missing_size.ok_or("Archived publication has no size")?,
-            )
-        };
+        let hash = crate::file_hash(&entry.path)?;
+        let size = fs::metadata(path)
+            .map_err(|_| "Cannot read book size")?
+            .len();
         config.id = entry.id;
         config.title = entry.title;
         config.epub_path.clear();
@@ -182,7 +147,6 @@ pub fn export(root: &str, destination: &Path) -> Result<BackupSummary, String> {
             hash,
             size,
             included,
-            active,
             config,
         };
         budget.claim(&publication)?;

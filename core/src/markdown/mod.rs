@@ -84,7 +84,9 @@ pub fn read_markdown_metadata(path: &Path) -> Option<(String, String)> {
     if !meta.is_file() || meta.len() > MAX_MD_BYTES {
         return None;
     }
-    let decoded = crate::txt::detect::read_txt_file(path).ok()?;
+    // Metadata lives in YAML frontmatter near the start; decode at most 64 KiB
+    // instead of the whole (up to 16 MiB) document during shelf scans.
+    let decoded = crate::txt::detect::read_bounded_prefix(path, 64 * 1024).ok()?;
     let normalized = normalize_newlines(&decoded.text);
     let fm = frontmatter::parse(&normalized);
     let title = fm
@@ -135,8 +137,29 @@ fn build_chapters(
         None
     };
     let mut chapters: Vec<Chapter> = Vec::new();
+    let mut toc: Vec<TocEntry> = Vec::new();
     match split_level {
         None => {
+            for node in &nodes {
+                if let MdNode::Heading {
+                    level: 2, spans, ..
+                } = node
+                {
+                    let title: String = spans
+                        .iter()
+                        .map(|s| s.text.as_str())
+                        .collect::<String>()
+                        .trim()
+                        .to_string();
+                    if !title.is_empty() {
+                        toc.push(TocEntry {
+                            title,
+                            chapter_index: 0,
+                            level: 2,
+                        });
+                    }
+                }
+            }
             chapters.push(make_chapter(book_title.to_string(), nodes));
         }
         Some(level) => {
@@ -153,20 +176,46 @@ fn build_chapters(
                         chapters.push(make_chapter(title, taken));
                     }
                     let heading = heading_text(&node);
-                    current_title = Some(if heading.is_empty() {
+                    let title = if heading.is_empty() {
                         book_title.to_string()
                     } else {
                         heading
+                    };
+                    toc.push(TocEntry {
+                        title: title.clone(),
+                        chapter_index: chapters.len(),
+                        level: 1,
                     });
+                    current_title = Some(title);
                 } else {
+                    if level == 1 {
+                        if let MdNode::Heading {
+                            level: 2, spans, ..
+                        } = &node
+                        {
+                            let sub: String = spans
+                                .iter()
+                                .map(|s| s.text.as_str())
+                                .collect::<String>()
+                                .trim()
+                                .to_string();
+                            if !sub.is_empty() {
+                                toc.push(TocEntry {
+                                    title: sub,
+                                    chapter_index: chapters.len(),
+                                    level: 2,
+                                });
+                            }
+                        }
+                    }
                     current_nodes.push(node);
                 }
             }
             if current_title.is_some() || !current_nodes.is_empty() {
-                let title = current_title
-                    .take()
-                    .unwrap_or_else(|| book_title.to_string());
-                chapters.push(make_chapter(title, current_nodes));
+                chapters.push(make_chapter(
+                    current_title.unwrap_or_else(|| book_title.to_string()),
+                    current_nodes,
+                ));
             }
         }
     }
@@ -174,26 +223,28 @@ fn build_chapters(
         chapters.push(make_chapter(book_title.to_string(), Vec::new()));
     }
     place_footnotes_by_chapter(&mut chapters, footnotes);
-    let toc = chapters
-        .iter()
-        .enumerate()
-        .map(|(index, chapter)| TocEntry {
-            title: chapter.title.clone(),
-            chapter_index: index,
-        })
-        .collect();
+    if toc.is_empty() {
+        toc = chapters
+            .iter()
+            .enumerate()
+            .map(|(index, chapter)| TocEntry {
+                title: chapter.title.clone(),
+                chapter_index: index,
+                level: 1,
+            })
+            .collect();
+    }
     (chapters, toc)
 }
 
 fn heading_text(node: &MdNode) -> String {
     match node {
-        MdNode::Heading { spans, .. } => {
-            let mut text = String::new();
-            for span in spans {
-                text.push_str(&span.text);
-            }
-            text.trim().to_string()
-        }
+        MdNode::Heading { spans, .. } => spans
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect::<String>()
+            .trim()
+            .to_string(),
         _ => String::new(),
     }
 }

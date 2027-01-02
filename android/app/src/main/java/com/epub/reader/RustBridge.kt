@@ -5,7 +5,6 @@ object RustBridge {
     external fun readingTools(request: String): String?
     external fun bookCategories(dataDir: String, request: String): String?
     external fun bookTaxonomy(dataDir: String, request: String): String?
-    external fun bookArchive(dataDir: String, request: String): String?
     external fun githubSyncStatus(dataDir: String): String?
     external fun bookShare(dataDir: String, request: String): String?
     external fun renameBook(dataDir: String, path: String, title: String): String?

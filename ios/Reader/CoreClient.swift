@@ -35,7 +35,7 @@ struct CoreClient: Sendable {
 struct AnnotationMarkdownDocument: Decodable { let filename: String; let markdown: String }
 struct LibraryBackupSummary: Decodable, Sendable {
     let manifest_sha256: String
-    let schema_version: Int; let books: Int; let archived: Int; let files: Int; let file_bytes: UInt64; let created_at: UInt64
+    let schema_version: Int; let books: Int; let files: Int; let file_bytes: UInt64; let created_at: UInt64
 }
 struct LibraryBackupProgress: Decodable, Sendable {
     let running: Bool; let phase: String; let completed: Int; let total: Int
@@ -66,14 +66,6 @@ actor CoreStore {
     }
     func annotations(id: String, fields: [String: Any]) throws -> ReaderAnnotations { try client.call("annotations", fields.merging(["id": id]) { _, new in new }) }
     func remove(ids: [String]) throws { let _: [String: Int] = try client.call("remove", ["ids": ids]) }
-    func archive(ids: [String]) throws {
-        let entries: [LibraryEntry] = try client.call("library")
-        let selected = ids.compactMap { id in entries.first(where: { $0.id == id })?.path }
-        guard selected.count == ids.count else { throw CoreFailure(message: "Book is no longer in the library") }
-        let _: [String:Int] = try client.call("archive", ["action":"archive","paths":selected])
-    }
-    func archiveList() throws -> [ArchivedEntry] { try client.call("archive") }
-    func archiveAction(hash: String, action: String) throws { let _: [String:Int] = try client.call("archive",["action":action,"hash":hash]) }
     func rename(id: String, title: String) throws -> LibraryEntry { try client.call("rename", ["id": id, "title": title]) }
     func exportBooks(ids: [String], directory: String, mode:String="original") throws -> [String] { try client.call("export_books", ["ids": ids, "directory": directory,"mode":mode]) }
     func open(id: String, token: UInt64? = nil) throws -> PreviewBook {

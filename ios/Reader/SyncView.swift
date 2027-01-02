@@ -145,34 +145,3 @@ struct SyncProgressContent: View {
         .accessibilityElement(children: .combine)
     }
 }
-struct ArchiveLibraryView: View {
-    @ObservedObject var library: PreviewLibrary
-    @Environment(\.dismiss) private var dismiss
-    @State private var deleting: ArchivedEntry?
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if library.archived.isEmpty { Text(L("archive.empty")).foregroundStyle(.secondary) }
-                    ForEach(library.archived) { entry in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(entry.book.title).font(.headline)
-                            Text(L(entry.local_available ? "archive.local" : "archive.cloud")).font(.caption).foregroundStyle(.secondary)
-                            HStack {
-                                Button(L("archive.restore")) { Task { await library.archiveAction(entry,action:"restore") } }
-                                Spacer()
-                                Button(L("archive.delete"), role: .destructive) { deleting = entry }
-                            }.buttonStyle(.borderless).disabled(library.busy)
-                        }.padding(.vertical,4)
-                    }
-                }
-            }
-            .navigationTitle(L("archive.title")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("manage.done")) { dismiss() } } }
-            .alert(L("archive.delete_confirm"), isPresented: Binding(get:{deleting != nil},set:{if !$0 {deleting=nil}})) {
-                Button(L("archive.delete"),role:.destructive) { if let entry=deleting { Task { await library.archiveAction(entry,action:"delete") } }; deleting=nil }
-                Button(L("settings.cancel"),role:.cancel) { deleting=nil }
-            } message: { Text(L("archive.delete_note")) }
-        }
-    }
-}

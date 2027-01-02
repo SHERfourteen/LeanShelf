@@ -77,7 +77,8 @@ data class ChapterDto(
 @Serializable
 data class TocEntryDto(
     val title: String,
-    val chapterIndex: Int
+    val chapterIndex: Int,
+    val level: Int = 1
 )
 
 @Serializable
@@ -110,7 +111,7 @@ data class Chapter(
 data class EpubBook(
     val title: String,
     var chapters: List<Chapter>,
-    val toc: List<Pair<String, Int>>,
+    val toc: List<TocEntryDto>,
     val coverData: ByteArray? = null,
     val chapterTitles: List<String> = emptyList(),
     val chapterCharLengths: List<Int> = emptyList()

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.zhongbai233.epub.reader.i18n.I18n
+import com.zhongbai233.epub.reader.model.TocEntryDto
 import com.zhongbai233.epub.reader.ui.theme.AccentBlue
 import kotlinx.coroutines.launch
 
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TocDrawerContent(
-    toc: List<Pair<String, Int>>,
+    toc: List<TocEntryDto>,
     currentChapter: Int,
     chapterProgress: List<Float> = emptyList(),
     language: String,
@@ -40,7 +41,7 @@ fun TocDrawerContent(
     val langVersion = I18n.version
 
     // Find the index of the current chapter in the TOC list for scrolling
-    val currentIndex = toc.indexOfFirst { it.second == currentChapter }.coerceAtLeast(0)
+    val currentIndex = toc.indexOfFirst { it.chapterIndex == currentChapter }.coerceAtLeast(0)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -82,8 +83,11 @@ fun TocDrawerContent(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            itemsIndexed(toc) { _, (title, chapterIdx) ->
-                val isSelected = chapterIdx == currentChapter
+            itemsIndexed(toc) { _, entry ->
+                val title = entry.title
+                val chapterIdx = entry.chapterIndex
+                val isSubsection = entry.level >= 2
+                val isSelected = !isSubsection && chapterIdx == currentChapter
 
                 Surface(
                     modifier = Modifier
@@ -98,7 +102,12 @@ fun TocDrawerContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                start = if (isSubsection) 32.dp else 16.dp,
+                                top = if (isSubsection) 8.dp else 12.dp,
+                                end = 16.dp,
+                                bottom = if (isSubsection) 8.dp else 12.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isSelected) {
@@ -119,9 +128,9 @@ fun TocDrawerContent(
 
                         Text(
                             text = title,
-                            fontSize = 14.sp,
+                            fontSize = if (isSubsection) 13.sp else 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) AccentBlue else MaterialTheme.colorScheme.onSurface,
+                            color = if (isSelected) AccentBlue else if (isSubsection) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)

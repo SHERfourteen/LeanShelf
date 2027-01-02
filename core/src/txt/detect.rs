@@ -21,6 +21,21 @@ pub fn read_txt_file(path: &Path) -> Result<DecodedText, TxtError> {
     if raw.len() as u64 > MAX_TXT_BYTES {
         return Err(TxtError::Parse("TXT_TOO_LARGE".into()));
     }
+    decode_bytes(&raw)
+}
+
+/// Decode at most [limit] bytes (used for cheap metadata/frontmatter probes).
+pub fn read_bounded_prefix(path: &Path, limit: u64) -> Result<DecodedText, TxtError> {
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(TxtError::Parse("TXT_NOT_REGULAR_FILE".into()));
+    }
+    let mut raw = Vec::new();
+    file.take(limit).read_to_end(&mut raw)?;
+    decode_bytes(&raw)
+}
+
+fn decode_bytes(raw: &[u8]) -> Result<DecodedText, TxtError> {
     let (encoding, content) = if raw.starts_with(&[0xFF, 0xFE]) {
         (encoding_rs::UTF_16LE, &raw[2..])
     } else if raw.starts_with(&[0xFE, 0xFF]) {

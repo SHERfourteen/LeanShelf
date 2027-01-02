@@ -117,7 +117,7 @@ internal class BookOpener(
         val position = resumeLocation(entry, index, initial)
         val cover = if (metadata.hasCover) RustBridge.getCover(path)?.let { Base64.decode(it, Base64.DEFAULT) } else null
         val book = EpubBook(
-            title = metadata.title, chapters = chapters, toc = metadata.toc.map { it.title to it.chapterIndex },
+            title = metadata.title, chapters = chapters, toc = metadata.toc,
             coverData = cover, chapterTitles = metadata.chapterTitles,
             chapterCharLengths = metadata.chapterCharLengths,
         )

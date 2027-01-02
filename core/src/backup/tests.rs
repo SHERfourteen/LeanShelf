@@ -1,8 +1,5 @@
 use super::*;
-use crate::library::{
-    archive::{ArchiveStore, BookState},
-    Bookmark, Highlight, HighlightColor, Library, Note,
-};
+use crate::library::{Bookmark, DeletionStore, Highlight, HighlightColor, Library, Note};
 use std::{
     fs,
     io::{Read, Write},
@@ -401,34 +398,30 @@ fn restore_does_not_rewind_newer_progress_or_revive_deleted_annotations() {
     assert_eq!(Library::load_from(root).unwrap().books[0].last_chapter, 2);
 }
 #[test]
-fn archives_round_trip_and_a_newer_local_delete_is_not_undone() {
+fn deletion_tombstones_round_trip_and_are_not_undone_by_restore() {
     let (source, id) = populated();
     let root = source.path().to_str().unwrap();
-    let mut library = Library::load_from(root).unwrap();
-    let selected = vec![library.books[0].path.clone()];
-    ArchiveStore::archive(root, &mut library, &selected).unwrap();
-    let output = tempfile::tempdir().unwrap();
-    let archive = output.path().join("library.readerbackup");
-    assert_eq!(export(root, &archive).unwrap().archived, 1);
-    let target = tempfile::tempdir().unwrap();
-    let target_root = target.path().to_str().unwrap();
-    restore(target_root, &archive).unwrap();
-    assert!(Library::load_from(target_root).unwrap().books.is_empty());
-    assert_eq!(ArchiveStore::load(target_root).unwrap().list().len(), 1);
     let hash = Library::load_book_config(root, &id)
         .unwrap()
         .unwrap()
         .file_hash
         .unwrap();
-    ArchiveStore::change(root, &hash, BookState::Deleted).unwrap();
+    let mut library = Library::load_from(root).unwrap();
+    library
+        .remove_by_path(root, &library.books[0].path.clone())
+        .unwrap();
+    assert!(DeletionStore::load(root).unwrap().hidden(&hash));
+    let output = tempfile::tempdir().unwrap();
+    let archive = output.path().join("library.readerbackup");
+    export(root, &archive).unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let target_root = target.path().to_str().unwrap();
+    restore(target_root, &archive).unwrap();
+    assert!(Library::load_from(target_root).unwrap().books.is_empty());
+    assert!(DeletionStore::load(target_root).unwrap().hidden(&hash));
     restore(root, &archive).unwrap();
     assert!(Library::load_from(root).unwrap().books.is_empty());
-    assert_eq!(
-        ArchiveStore::load(root).unwrap().records[&hash]
-            .lifecycle
-            .state,
-        BookState::Deleted
-    );
+    assert!(DeletionStore::load(root).unwrap().hidden(&hash));
 }
 #[test]
 fn malformed_future_paths_checksums_and_duplicate_identities_leave_live_catalog_unchanged() {

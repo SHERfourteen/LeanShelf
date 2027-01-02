@@ -424,13 +424,12 @@ internal fun ReaderScreen(
                     ),
             )
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp)
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0f to appearance.paper.copy(alpha = 0f),
-                                0.45f to appearance.paper.copy(alpha = 0.82f),
-                                0.78f to appearance.paper,
+                                0.45f to appearance.paper.copy(alpha = 0.65f),
                                 1f to appearance.paper,
                             ),
                         ),

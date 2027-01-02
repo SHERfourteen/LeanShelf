@@ -28,7 +28,7 @@ pub struct DeviceSnapshot {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub progress_versions: BTreeMap<String, crate::cloud_progress::ProgressVersion>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub lifecycle: BTreeMap<String, crate::library::archive::BookLifecycle>,
+    pub lifecycle: BTreeMap<String, crate::library::BookDeletion>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub activity: BTreeMap<String, crate::reading_activity::DeviceActivity>,
 }
@@ -119,7 +119,7 @@ impl DeviceSnapshot {
         }
         for (hash, state) in &self.lifecycle {
             if !state.valid(hash) {
-                return Err("Invalid remote book lifecycle".into());
+                return Err("Invalid remote book deletion".into());
             }
         }
         for (hash, activity) in &self.activity {
@@ -136,7 +136,7 @@ impl DeviceSnapshot {
         if other.device_id != self.device_id {
             return Err("Device identity mismatch".into());
         }
-        crate::library::archive::merge_states(&mut self.lifecycle, &other.lifecycle);
+        crate::library::merge_deletions(&mut self.lifecycle, &other.lifecycle);
         for (hash, book) in &other.books {
             self.books
                 .entry(hash.clone())
@@ -194,7 +194,7 @@ pub struct SyncJournal {
 }
 impl SyncJournal {
     // Reading edits need only the durable journal and the current book. A sync
-    // snapshot additionally reconciles history, lifecycle and activity below.
+    // snapshot additionally reconciles history, deletions and activity below.
     pub(crate) fn load_saved(data_dir: &str, device_id: &str) -> Self {
         use std::io::Read;
         let path = std::path::Path::new(data_dir).join("github-sync-local.json");
@@ -228,8 +228,8 @@ impl SyncJournal {
             }
         }
         journal.capture_recent(data_dir);
-        if let Ok(archive) = crate::library::archive::ArchiveStore::load(data_dir) {
-            crate::library::archive::merge_states(&mut journal.own.lifecycle, &archive.states());
+        if let Ok(deletions) = crate::library::DeletionStore::load(data_dir) {
+            crate::library::merge_deletions(&mut journal.own.lifecycle, &deletions.states());
         }
         if let Ok(activity) = crate::reading_activity::export(data_dir, device_id) {
             for (hash, value) in activity {

@@ -1,5 +1,5 @@
 //! Versioned, credential-free library packages and recoverable native restore.
-use crate::library::{archive::BookLifecycle, BookConfig};
+use crate::library::{BookConfig, BookDeletion};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -47,7 +47,6 @@ struct Publication {
     hash: String,
     size: u64,
     included: bool,
-    active: bool,
     // Typed whitelist. Local paths are cleared, installation identity and account
     // files are never read. Annotation causal actor identifiers are not secrets.
     config: BookConfig,
@@ -59,7 +58,7 @@ struct Manifest {
     schema_version: u32,
     created_at: u64,
     books: Vec<Publication>,
-    lifecycles: BTreeMap<String, BookLifecycle>,
+    lifecycles: BTreeMap<String, BookDeletion>,
     #[serde(
         default,
         skip_serializing_if = "crate::library::categories::Classification::is_empty"
@@ -96,7 +95,6 @@ impl Manifest {
                     .is_some_and(|t| t.len() > 4096)
                 || book.size == 0
                 || book.size > crate::cloud_sync::MAX_DOCUMENT_BYTES
-                || (book.active && !book.included)
                 || serde_json::to_vec(c)
                     .map_err(|_| "Invalid backup configuration")?
                     .len()
@@ -112,15 +110,6 @@ impl Manifest {
                 || c.notes != materialized.notes
             {
                 return Err("Inconsistent backup annotations".into());
-            }
-            if let Some(lifecycle) = self.lifecycles.get(&book.hash) {
-                if book.active != (lifecycle.state == crate::library::archive::BookState::Active)
-                    || lifecycle.state == crate::library::archive::BookState::Deleted
-                {
-                    return Err("Inconsistent backup archive state".into());
-                }
-            } else if !book.active {
-                return Err("Archived backup book has no lifecycle".into());
             }
             total = total
                 .checked_add(if book.included { book.size } else { 0 })

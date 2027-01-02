@@ -188,7 +188,7 @@ fn failed_save_does_not_publish_revision_and_removed_config_cannot_be_recreated(
     assert!(!config_path(root, &id).unwrap().exists());
 }
 #[test]
-fn remote_apply_preserves_progress_does_not_echo_and_survives_restore() {
+fn remote_apply_preserves_progress_does_not_echo_and_survives_reload() {
     let (dir, id) = book();
     let root = dir.path().to_str().unwrap();
     let mut config = Library::load_book_config(root, &id).unwrap().unwrap();
@@ -208,18 +208,8 @@ fn remote_apply_preserves_progress_does_not_echo_and_survives_restore() {
     assert_eq!(loaded.bookmarks.len(), 1);
     loaded.save(root).unwrap();
     assert_eq!(loaded.annotation_state, remote);
-    let mut lib = Library::load_from(root).unwrap();
-    let path = lib.books[0].path.clone();
-    crate::library::archive::ArchiveStore::archive(root, &mut lib, &[path]).unwrap();
-    let hash = loaded.file_hash.clone().unwrap();
     let deleted = state("pad", 0, None, &remote, "b:1:2");
     apply_remote(root, &id, &deleted).unwrap();
-    crate::library::archive::ArchiveStore::change(
-        root,
-        &hash,
-        crate::library::archive::BookState::Active,
-    )
-    .unwrap();
     let restored = Library::load_book_config(root, &id).unwrap().unwrap();
     assert!(restored.bookmarks.is_empty());
 }

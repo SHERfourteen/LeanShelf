@@ -1,9 +1,6 @@
 // Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 use super::*;
-use crate::library::{
-    archive::{ArchiveStore, ArchivedBook, BookState},
-    BookEntry, Library,
-};
+use crate::library::{BookEntry, DeletionStore, Library};
 use std::{fs, path::Path};
 
 fn entry(config: &BookConfig) -> BookEntry {
@@ -117,17 +114,14 @@ pub(super) fn restore_checked(
         category_ids.insert(incoming.id.clone(), local);
     }
     library.classification.validate()?;
-    let mut archive = ArchiveStore::load(root)?;
+    let mut deletions = DeletionStore::load(root)?;
     let mut catalog: BTreeMap<_, _> = library
         .books
         .iter()
         .map(|b| (b.id.clone(), b.clone()))
         .collect();
     let mut by_hash = BTreeMap::new();
-    let candidates = library
-        .books
-        .iter()
-        .chain(archive.records.values().filter_map(|r| r.entry.as_ref()));
+    let candidates = library.books.iter();
     for book in candidates {
         if uuid::Uuid::parse_str(&book.id).is_err() {
             return Err("Migrate the existing library before restoring a backup".into());
@@ -149,33 +143,13 @@ pub(super) fn restore_checked(
             _ => return Err("Cannot safely inspect existing publication".into()),
         }
     }
-    // Lifecycle LWW events retain their original identity/time; restoring the same
-    // archive does not create a fresh archive/delete action on every device.
-    for (hash, incoming) in &manifest.lifecycles {
-        if archive
-            .records
-            .get(hash)
-            .is_none_or(|old| incoming.newer_than(&old.lifecycle))
-        {
-            let previous_entry = archive
-                .records
-                .get(hash)
-                .and_then(|r| r.entry.clone())
-                .or_else(|| by_hash.get(hash).cloned());
-            archive.records.insert(
-                hash.clone(),
-                ArchivedBook {
-                    lifecycle: incoming.clone(),
-                    entry: previous_entry,
-                },
-            );
-        }
-    }
+    // Deletion tombstones retain their original identity/time; restoring the same
+    // backup does not create a fresh delete action on every device.
+    crate::library::merge_deletions(&mut deletions.records, &manifest.lifecycles);
     let mut updates = Vec::new();
     for (index, book) in manifest.books.iter().enumerate() {
         progress::update(root, "merging", index, manifest.books.len());
-        let lifecycle = archive.records.get(&book.hash).map(|r| r.lifecycle.state);
-        if lifecycle == Some(BookState::Deleted) {
+        if deletions.hidden(&book.hash) {
             continue;
         }
         let existing = by_hash.get(&book.hash);
@@ -229,24 +203,12 @@ pub(super) fn restore_checked(
                 .or_insert_with(|| category.clone());
         }
         let local_entry = entry(&config);
-        let active = lifecycle.map_or(book.active, |s| s == BookState::Active);
-        if active && (path.exists() || extracted.contains_key(&book.hash)) {
-            catalog.insert(id, local_entry.clone());
+        if path.exists() || extracted.contains_key(&book.hash) {
+            catalog.insert(id, local_entry);
         } else {
             catalog.remove(&id);
         }
-        if let Some(record) = archive.records.get_mut(&book.hash) {
-            record.entry = Some(local_entry);
-        }
     }
-    // Apply incoming tombstones/archive events even when the package intentionally
-    // carries no original file for that book. Files remain local until explicit purge.
-    catalog.retain(|_, e| {
-        !archive.records.values().any(|r| {
-            r.lifecycle.state != BookState::Active
-                && r.entry.as_ref().is_some_and(|archived| archived.id == e.id)
-        })
-    });
     let mut output = library;
     output.books = catalog.into_values().collect();
     output.books.sort_by(|a, b| {
@@ -256,7 +218,7 @@ pub(super) fn restore_checked(
     });
     for (name, value) in [
         ("library.json", serde_json::to_vec(&output)),
-        ("book-lifecycle.json", serde_json::to_vec(&archive)),
+        ("book-deletions.json", serde_json::to_vec(&deletions)),
     ] {
         let staged = scratch.0.join(name);
         crate::storage::replace(

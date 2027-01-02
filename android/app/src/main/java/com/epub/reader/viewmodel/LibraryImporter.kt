@@ -183,12 +183,6 @@ internal class LibraryImporter(private val context: Context, private val library
         val files = dir.listFiles { file -> file.isFile && file.extension.equals("epub", true) } ?: return summary
         if (files.isEmpty()) return summary
         val known = library.books.mapTo(mutableSetOf()) { it.uri }
-        val archive = JSONObject(RustBridge.bookArchive(dataDir.absolutePath, "{}") ?: return summary)
-        if (!archive.optBoolean("ok")) return summary
-        val entries = archive.getJSONArray("result")
-        for (index in 0 until entries.length()) {
-            entries.getJSONObject(index).optJSONObject("entry")?.optString("path")?.let(known::add)
-        }
         try {
             for (file in files) {
                 if (file.absolutePath in known) continue

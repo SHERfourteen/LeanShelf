@@ -62,10 +62,7 @@ impl RetryQueue {
             || queue.failures.iter().any(|(key, f)| {
                 !crate::cloud_sync::valid_hash(&f.hash)
                     || *key != Self::key(&f.direction, &f.hash)
-                    || !matches!(
-                        f.direction.as_str(),
-                        "upload" | "download" | "delete" | "archive"
-                    )
+                    || !matches!(f.direction.as_str(), "upload" | "download" | "delete")
                     || f.title.len() > 4096
                     || f.error.len() > 4096
             })
@@ -159,11 +156,6 @@ pub fn import_staged(
     {
         return Err("Staged download changed during verification".into());
     }
-    if let Some(restored) =
-        crate::library::archive::restore_download_file(data_dir, library, &info.hash, staged)?
-    {
-        return Ok(restored);
-    }
     library.publish_download(data_dir, staged, info, metadata)
 }
 
@@ -176,7 +168,7 @@ pub fn record_transfer_failure(
     error: String,
 ) -> Result<Vec<TransferFailure>, String> {
     let _guard = TRANSFER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    if !matches!(direction, "upload" | "download" | "delete" | "archive")
+    if !matches!(direction, "upload" | "download" | "delete")
         || !crate::cloud_sync::valid_hash(&info.hash)
         || info.title.len() > 4096
     {
@@ -196,7 +188,7 @@ pub fn complete_transfer(
     hash: &str,
 ) -> Result<Vec<TransferFailure>, String> {
     let _guard = TRANSFER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    if !matches!(direction, "upload" | "download" | "delete" | "archive")
+    if !matches!(direction, "upload" | "download" | "delete")
         || !crate::cloud_sync::valid_hash(hash)
     {
         return Err("Invalid completed transfer".into());
@@ -220,18 +212,9 @@ pub fn sync_phase(
     data_dir: &str,
     retry_failed: bool,
 ) -> Result<SyncResult, String> {
-    let archive = crate::library::archive::ArchiveStore::load(data_dir)?;
-    crate::library::archive::merge_states(&mut own.lifecycle, &archive.states());
-    let mut books = books;
-    if phase == SyncPhase::Books {
-        books.extend(
-            archive
-                .retained()
-                .into_iter()
-                .filter(|(info, _)| info.size <= MAX_DOCUMENT_BYTES)
-                .map(|(info, path)| LocalBook { info, path }),
-        );
-    }
+    let deletions = crate::library::DeletionStore::load(data_dir)?;
+    crate::library::merge_deletions(&mut own.lifecycle, &deletions.states());
+    let books = books;
     let api = Api {
         client: Client::builder()
             .timeout(Duration::from_secs(45))
@@ -295,7 +278,6 @@ pub(super) fn finish_file_phase(
             own.validate()?;
             Ok(SyncResult {
                 annotation_error,
-                confirmed_archives: Default::default(),
                 own: own.clone(),
                 snapshots: Vec::new(),
                 downloaded: Vec::new(),
@@ -365,7 +347,6 @@ pub(super) fn progress(api: &Api, own: &mut DeviceSnapshot) -> Result<SyncResult
     publish(api, own)?;
     Ok(SyncResult {
         annotation_error: None,
-        confirmed_archives: Default::default(),
         snapshots: api.snapshots()?,
         own: own.clone(),
         downloaded: Vec::new(),
@@ -446,7 +427,7 @@ pub(super) fn files(
     let snapshots = api.snapshots()?;
     let mut known = BTreeMap::new();
     for snapshot in &snapshots {
-        crate::library::archive::merge_states(&mut own.lifecycle, &snapshot.lifecycle);
+        crate::library::merge_deletions(&mut own.lifecycle, &snapshot.lifecycle);
         if snapshot.device_id == own.device_id {
             own.merge_own(snapshot)?;
         }
@@ -456,56 +437,32 @@ pub(super) fn files(
     }
     let books: Vec<_> = books
         .into_iter()
-        .filter(|b| {
-            !own.lifecycle
-                .get(&b.info.hash)
-                .is_some_and(|r| r.state == crate::library::archive::BookState::Deleted)
-        })
+        .filter(|b| !own.lifecycle.contains_key(&b.info.hash))
         .collect();
     let local: BTreeSet<_> = books.iter().map(|b| b.info.hash.clone()).collect();
-    for book in &books {
-        if own
-            .lifecycle
-            .get(&book.info.hash)
-            .is_some_and(|r| r.state == crate::library::archive::BookState::Archived)
-        {
-            known.remove(&book.info.hash);
-        }
-    }
     let retry_keys: BTreeSet<_> = retries.failures.keys().cloned().collect();
     retries.failures.retain(|_, f| {
         if f.direction == "upload" {
             local.contains(&f.hash)
-        } else if f.direction == "archive" {
-            local.contains(&f.hash)
-                && own
-                    .lifecycle
-                    .get(&f.hash)
-                    .is_some_and(|r| r.state == crate::library::archive::BookState::Archived)
         } else if f.direction == "delete" {
-            own.lifecycle
-                .get(&f.hash)
-                .is_some_and(|r| r.state == crate::library::archive::BookState::Deleted)
+            own.lifecycle.contains_key(&f.hash)
         } else {
-            !own.lifecycle
-                .get(&f.hash)
-                .is_some_and(|r| r.state != crate::library::archive::BookState::Active)
+            !own.lifecycle.contains_key(&f.hash)
                 && !local.contains(&f.hash)
                 && known.contains_key(&f.hash)
         }
     });
     retries.save()?;
-    // Lifecycle tombstones are published before removing cloud files. Old device
+    // Deletion tombstones are published before removing cloud files. Old device
     // book indexes cannot resurrect them; each file failure is independently retryable.
     let deletions: Vec<_> = own
         .lifecycle
         .values()
         .filter(|r| {
-            r.state == crate::library::archive::BookState::Deleted
-                && retries
-                    .deleted
-                    .get(&r.book.hash)
-                    .is_none_or(|revision| *revision < r.revision)
+            retries
+                .deleted
+                .get(&r.book.hash)
+                .is_none_or(|revision| *revision < r.revision)
         })
         .cloned()
         .collect();
@@ -570,10 +527,7 @@ pub(super) fn files(
         if api.cancel.load(Ordering::SeqCst) {
             return Err("Sync cancelled".into());
         }
-        if retry_failed
-            && !retry_keys.contains(&RetryQueue::key("upload", &book.info.hash))
-            && !retry_keys.contains(&RetryQueue::key("archive", &book.info.hash))
-        {
+        if retry_failed && !retry_keys.contains(&RetryQueue::key("upload", &book.info.hash)) {
             continue;
         }
         if !retries.due("upload", &book.info.hash, retry_failed) {
@@ -659,104 +613,19 @@ pub(super) fn files(
             terminal_error = Some(message);
         }
     }
-    // A manifest entry is not proof that the bytes still exist. Verify the
-    // actual cloud copy before allowing any client to unlink its local archive.
-    let archives: Vec<_> = own
-        .lifecycle
-        .values()
-        .filter(|r| {
-            r.state == crate::library::archive::BookState::Archived
-                && local.contains(&r.book.hash)
-                && r.book.size <= MAX_DOCUMENT_BYTES
-                && retries.due("archive", &r.book.hash, retry_failed)
-        })
-        .cloned()
-        .collect();
-    let mut confirmed_archives = BTreeSet::new();
     let mut download_budget = 100 * 1024 * 1024;
-    for (index, record) in archives.iter().enumerate() {
-        if index >= 20 || terminal_error.is_some() {
-            remaining += 1;
-            continue;
-        }
-        if let Some(meter) = &api.meter {
-            meter.update(
-                "preparing",
-                index,
-                archives.len().min(20),
-                &record.book.title,
-            );
-        }
-        if record.book.size > MAX_BOOK_BYTES {
-            match chunks::download(
-                api,
-                &record.book,
-                data_dir_for(retries),
-                &mut download_budget,
-            ) {
-                Ok(Some(_)) => {
-                    confirmed_archives.insert(record.book.hash.clone());
-                    retries.succeeded("archive", &record.book.hash)?;
-                    chunks::cleanup(data_dir_for(retries), &api.owner, &record.book.hash);
-                }
-                Ok(None) => remaining += 1,
-                Err(message) if message == "Sync cancelled" => return Err(message),
-                Err(message) => {
-                    if global_error(&message) {
-                        terminal_error = Some(message.clone());
-                    }
-                    retries.failed("archive", &record.book, message)?;
-                }
-            }
-            continue;
-        }
-        let checked = (|| {
-            let bytes = api
-                .read(&format!("books/{}.epub", record.book.hash), MAX_BOOK_BYTES)?
-                .ok_or("Remote archive copy is missing")?;
-            if bytes.len() as u64 != record.book.size || digest(&bytes) != record.book.hash {
-                return Err("Remote archive integrity check failed".into());
-            }
-            Ok(())
-        })();
-        match checked {
-            Ok(()) => {
-                confirmed_archives.insert(record.book.hash.clone());
-                retries.succeeded("archive", &record.book.hash)?;
-            }
-            Err(message) if message == "Sync cancelled" => return Err(message),
-            Err(message) => {
-                if global_error(&message) {
-                    terminal_error = Some(message.clone());
-                }
-                retries.failed("archive", &record.book, message)?;
-            }
-        }
-        if let Some(meter) = &api.meter {
-            meter.update("preparing", index + 1, archives.len().min(20), "");
-        }
-    }
     let mut downloaded = Vec::new();
     let mut total_bytes = 0;
     attempted = 0;
     let download_total = known
         .keys()
-        .filter(|h| {
-            !local.contains(*h)
-                && !own
-                    .lifecycle
-                    .get(*h)
-                    .is_some_and(|r| r.state != crate::library::archive::BookState::Active)
-        })
+        .filter(|h| !local.contains(*h) && !own.lifecycle.contains_key(*h))
         .count()
         .min(20);
     let mut download_completed = 0;
     for (hash, info) in known {
         if local.contains(&hash)
-            || own
-                .lifecycle
-                .get(&hash)
-                .is_some_and(|r| r.state != crate::library::archive::BookState::Active)
+            || own.lifecycle.contains_key(&hash)
             || retry_failed && !retry_keys.contains(&RetryQueue::key("download", &hash))
         {
             continue;
@@ -846,7 +715,6 @@ pub(super) fn files(
         .min();
     Ok(SyncResult {
         annotation_error: None,
-        confirmed_archives,
         own: own.clone(),
         snapshots,
         downloaded,

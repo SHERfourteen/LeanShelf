@@ -77,8 +77,6 @@ internal fun LibraryHost(
                     reduceShelfMotion = reducedMotion,
                     syncing = vm.github.running,
                     syncMeter = vm.github.meter,
-                    archivedBooks = vm.archivedBooks,
-                    onArchiveAction = vm::archiveAction,
                     onCoverBounds = { uri, rect ->
                         if(rect.width>0 && rect.height>0) motion.covers[uri]=rect else motion.covers.remove(uri)
                         vm.libraryRenderObserver?.coverBounds(uri, rect)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,10 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zhongbai233.epub.reader.BuildConfig
 import com.zhongbai233.epub.reader.R
 import com.zhongbai233.epub.reader.i18n.I18n
 import com.zhongbai233.epub.reader.ui.theme.ReaderGeometry
+import com.zhongbai233.epub.reader.viewmodel.ReaderViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,6 +45,7 @@ fun AboutScreen(
 ) {
     @Suppress("UNUSED_VARIABLE") val langVersion = I18n.version
     val uriHandler = LocalUriHandler.current
+    val vm: ReaderViewModel = viewModel()
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var legalAsset by remember { mutableStateOf<String?>(null) }
 
@@ -118,6 +122,56 @@ fun AboutScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            val pendingUpdate = vm.updateInfo
+            if (pendingUpdate != null) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = ReaderGeometry.Shape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(
+                            I18n.tf1("update.new_version", pendingUpdate.tagName),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (vm.updateDownloading) {
+                            LinearProgressIndicator(
+                                progress = { vm.updateDownloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${I18n.t("update.downloading")} ${vm.updateDownloadProgress}%",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Button(
+                                onClick = { vm.downloadAndInstallUpdate(pendingUpdate) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = ReaderGeometry.Shape,
+                                contentPadding = ReaderGeometry.ButtonPadding,
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(I18n.t("update.download_update"))
+                            }
+                        }
+                        if (!vm.updateDownloadError.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                vm.updateDownloadError!!,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))

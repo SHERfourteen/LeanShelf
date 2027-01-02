@@ -10,7 +10,7 @@ pub struct CommittedProgress {
 }
 
 /// Apply only valid, current members. Recheck membership/version at publication so a
-/// transfer cannot resurrect an archived book or overwrite a newer local reading edit.
+/// transfer cannot resurrect a deleted book or overwrite a newer local reading edit.
 /// Does not save a sync journal: the owner merges these notices into its live journal.
 pub fn apply_received_progress(
     root: &str,

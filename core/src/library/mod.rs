@@ -1,7 +1,6 @@
 // Modified from RustEpubReader (Apache-2.0): https://github.com/zhongbai2333/RustEpubReader -- LeanShelf enhancements
 //! Library management, book cataloging, and metadata parsing.
 pub mod access;
-pub mod archive;
 pub mod categories;
 pub mod covers;
 pub mod taxonomy;
@@ -53,6 +52,182 @@ fn derive_id_from_path(path: &str) -> Option<String> {
 
 fn file_hash(path: &str) -> Option<String> {
     crate::file_hash(path).ok()
+}
+
+/// A replicated permanent-deletion record. Remote snapshots keep the legacy
+/// `lifecycle` key for compatibility, but only deletion tombstones are stored.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct BookDeletion {
+    pub book: crate::cloud_sync::CloudBook,
+    pub revision: u64,
+    pub event: String,
+}
+impl BookDeletion {
+    pub fn valid(&self, hash: &str) -> bool {
+        crate::cloud_sync::valid_hash(hash)
+            && self.book.hash == hash
+            && self.book.title.len() <= 4096
+            && self.book.size <= 1024 * 1024 * 1024
+            && self.revision > 0
+            && uuid::Uuid::parse_str(&self.event).is_ok()
+    }
+    pub fn newer_than(&self, other: &Self) -> bool {
+        (self.revision, &self.event) > (other.revision, &other.event)
+    }
+}
+pub fn merge_deletions(
+    into: &mut std::collections::BTreeMap<String, BookDeletion>,
+    from: &std::collections::BTreeMap<String, BookDeletion>,
+) {
+    for (hash, state) in from {
+        if into.get(hash).is_none_or(|old| state.newer_than(old)) {
+            into.insert(hash.clone(), state.clone());
+        }
+    }
+}
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeletionStore {
+    pub records: std::collections::BTreeMap<String, BookDeletion>,
+}
+impl DeletionStore {
+    pub fn load(root: &str) -> Result<Self, String> {
+        let _access = access::lock(root)?;
+        match std::fs::read(Path::new(root).join("book-deletions.json")) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(_) => Err("Cannot read book deletions".into()),
+            Ok(bytes) => {
+                if bytes.len() > 16 * 1024 * 1024 {
+                    return Err("Book deletions exceed size limit".into());
+                }
+                let store: Self =
+                    serde_json::from_slice(&bytes).map_err(|_| "Invalid book deletions")?;
+                if store.records.len() > 5000 || store.records.iter().any(|(h, r)| !r.valid(h)) {
+                    return Err("Invalid book deletions".into());
+                }
+                Ok(store)
+            }
+        }
+    }
+    fn save(&self, root: &str) -> Result<(), String> {
+        let _access = access::lock(root)?;
+        std::fs::create_dir_all(root).map_err(|_| "Cannot save book deletions")?;
+        crate::storage::replace(
+            &Path::new(root).join("book-deletions.json"),
+            &serde_json::to_vec(self).map_err(|_| "Cannot encode book deletions")?,
+        )
+    }
+    pub fn states(&self) -> std::collections::BTreeMap<String, BookDeletion> {
+        self.records
+            .iter()
+            .map(|(h, r)| (h.clone(), r.clone()))
+            .collect()
+    }
+    pub fn hidden(&self, hash: &str) -> bool {
+        self.records.contains_key(hash)
+    }
+    fn revise(&mut self, info: crate::cloud_sync::CloudBook) {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let revision = wall.max(
+            self.records
+                .values()
+                .map(|r| r.revision)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1),
+        );
+        let hash = info.hash.clone();
+        self.records.insert(
+            hash,
+            BookDeletion {
+                book: info,
+                revision,
+                event: uuid::Uuid::new_v4().to_string(),
+            },
+        );
+    }
+    /// Record a direct local delete so other devices remove the same book on sync.
+    pub fn record(root: &str, info: crate::cloud_sync::CloudBook) -> Result<(), String> {
+        let _access = access::lock(root)?;
+        if !crate::cloud_sync::valid_hash(&info.hash) {
+            return Err("Cannot identify deleted book".into());
+        }
+        let mut store = Self::load(root)?;
+        store.revise(info);
+        store.save(root)
+    }
+    /// Merge remote deletion tombstones and release any matching owned local files.
+    pub fn apply(
+        root: &str,
+        snapshots: &[crate::cloud_sync::DeviceSnapshot],
+        own: &crate::cloud_sync::DeviceSnapshot,
+    ) -> Result<(), String> {
+        let _access = access::lock(root)?;
+        let mut states = own.lifecycle.clone();
+        for snapshot in snapshots {
+            merge_deletions(&mut states, &snapshot.lifecycle);
+        }
+        let mut store = Self::load(root)?;
+        merge_deletions(&mut store.records, &states);
+        if states.is_empty() && store.records.is_empty() {
+            return Ok(());
+        }
+        store.save(root)?;
+        let mut library = Library::read_snapshot(root)?;
+        let visible: std::collections::BTreeMap<_, _> = library
+            .books
+            .iter()
+            .filter_map(|entry| {
+                Self::book_info(root, entry).map(|info| (info.hash.clone(), entry.clone()))
+            })
+            .collect();
+        let hidden = visible
+            .iter()
+            .filter(|(hash, _)| store.hidden(hash))
+            .map(|(_, entry)| entry.path.clone())
+            .collect();
+        library.hide_paths(root, &hidden)?;
+        for (hash, entry) in visible {
+            if store.hidden(&hash) {
+                unlink_owned(root, &entry)?;
+            }
+        }
+        Ok(())
+    }
+    fn book_info(root: &str, entry: &BookEntry) -> Option<crate::cloud_sync::CloudBook> {
+        let config = Library::read_book_config(root, &entry.id)?;
+        let hash = config
+            .file_hash
+            .or_else(|| crate::file_hash(&entry.path).ok())?;
+        let size = std::fs::metadata(&entry.path).map(|m| m.len()).unwrap_or(0);
+        Some(crate::cloud_sync::CloudBook {
+            hash,
+            title: entry.title.clone(),
+            size,
+        })
+    }
+}
+fn unlink_owned(root: &str, entry: &BookEntry) -> Result<(), String> {
+    let expected = Path::new(root)
+        .join("books")
+        .join(format!("{}.epub", entry.id));
+    if !is_uuid_like(&entry.id) || Path::new(&entry.path) != expected {
+        return Err("Book is outside library storage".into());
+    }
+    if std::fs::symlink_metadata(Path::new(root).join("books"))
+        .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return Err("Book is outside library storage".into());
+    }
+    match std::fs::remove_file(expected) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("Cannot remove deleted book file".into()),
+    }
 }
 
 enum ImportSource<'a> {
@@ -510,6 +685,9 @@ impl Library {
                 self.rebuild_index();
                 return Err(error);
             }
+            if let Some(info) = DeletionStore::book_info(data_dir, &entry) {
+                DeletionStore::record(data_dir, info)?;
+            }
             self.remove_entry_files(data_dir, &entry);
         }
         Ok(())
@@ -690,6 +868,9 @@ impl Library {
                 self.books.insert(idx, entry);
                 self.rebuild_index();
                 return Err(error);
+            }
+            if let Some(info) = DeletionStore::book_info(data_dir, &entry) {
+                DeletionStore::record(data_dir, info)?;
             }
             self.remove_entry_files(data_dir, &entry);
         }

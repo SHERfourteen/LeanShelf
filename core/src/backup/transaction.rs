@@ -43,7 +43,7 @@ fn directory(path: &Path) -> Result<(), String> {
 fn target(root: &Path, relative: &str) -> Result<PathBuf, String> {
     if !matches!(
         relative,
-        "library.json" | "book-lifecycle.json" | "reading-activity.json"
+        "library.json" | "book-deletions.json" | "reading-activity.json"
     ) {
         let name = relative
             .strip_prefix("books/")
@@ -309,7 +309,7 @@ mod tests {
             &root,
             &[
                 ("library.json".into(), input.clone()),
-                ("book-lifecycle.json".into(), input),
+                ("book-deletions.json".into(), input),
             ],
             |index| {
                 if index == 0 {
@@ -351,7 +351,7 @@ mod tests {
             fs::read(root.path().join("library.json")).unwrap(),
             br#"{"books":[]}"#
         );
-        assert!(!root.path().join("book-lifecycle.json").exists());
+        assert!(!root.path().join("book-deletions.json").exists());
         assert!(!root.path().join(DIRECTORY).exists());
     }
     #[test]
@@ -362,7 +362,7 @@ mod tests {
             let id = uuid::Uuid::new_v4();
             let names = [
                 "library.json".to_owned(),
-                "book-lifecycle.json".into(),
+                "book-deletions.json".into(),
                 format!("books/{id}.json"),
             ];
             fs::write(root.path().join(&names[0]), b"old catalog").unwrap();

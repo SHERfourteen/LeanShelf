@@ -672,7 +672,6 @@ mod tests {
             own,
             annotation_error: None,
             snapshots: vec![],
-            confirmed_archives: Default::default(),
             downloaded: vec![mobile::StagedBook {
                 info: reader_core::cloud_sync::CloudBook {
                     hash,

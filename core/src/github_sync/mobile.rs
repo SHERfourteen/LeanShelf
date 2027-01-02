@@ -32,8 +32,6 @@ pub struct PreparedResult {
     pub uploaded: usize,
     pub skipped: usize,
     #[serde(default)]
-    pub confirmed_archives: std::collections::BTreeSet<String>,
-    #[serde(default)]
     pub failed: Vec<TransferFailure>,
     #[serde(default)]
     pub next_retry_after: Option<u64>,
@@ -136,7 +134,6 @@ pub fn prepare(
         downloaded,
         uploaded: result.uploaded,
         skipped,
-        confirmed_archives: result.confirmed_archives,
         failed: result.failed,
         next_retry_after: result.next_retry_after,
         terminal_error: result.terminal_error,
@@ -163,18 +160,12 @@ pub fn commit(
     journal.seen.extend(prepared.own.progress.keys().cloned());
     let latest = crate::cloud_progress::latest_records(&prepared.snapshots, &journal.own);
     let mut library = Library::load_from(data_dir)?;
-    crate::library::archive::ArchiveStore::apply_verified(
-        data_dir,
-        &mut library,
-        &prepared.snapshots,
-        &journal.own,
-        &prepared.confirmed_archives,
-    )?;
+    crate::library::DeletionStore::apply(data_dir, &prepared.snapshots, &journal.own)?;
     let mut paths = super::paths_by_hash(data_dir, &library);
     let mut imported = 0;
     for book in std::mem::take(&mut prepared.downloaded) {
         let staged = stage_path(data_dir, &book.info.hash)?;
-        let hidden = crate::library::archive::ArchiveStore::load(data_dir)?.hidden(&book.info.hash);
+        let hidden = crate::library::DeletionStore::load(data_dir)?.hidden(&book.info.hash);
         if !hidden
             && !paths.get(&book.info.hash).is_some_and(|candidates| {
                 candidates
@@ -352,7 +343,6 @@ mod tests {
             downloaded: vec![],
             uploaded: 0,
             skipped: 0,
-            confirmed_archives: Default::default(),
             failed: vec![],
             next_retry_after: None,
             terminal_error: None,

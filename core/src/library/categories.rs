@@ -1,4 +1,4 @@
-//! Device-local shelf organization. Book UUIDs survive rename and archive/restore.
+//! Device-local shelf organization. Book UUIDs survive rename and reload.
 use super::Library;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -63,7 +63,7 @@ fn valid_name(value: &str) -> Result<String, String> {
 }
 
 /// One locked read/modify/write for both native bridges and desktop. A stale UI
-/// never overwrites a concurrent reading-progress/import/archive update.
+/// never overwrites a concurrent reading-progress/import update.
 pub fn command(root: &str, request: &Value) -> Result<Value, String> {
     let _lease = super::access::lock(root)?;
     let mut library = Library::load_from(root)?;
@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn categories_survive_stale_progress_writes_and_archive_restore() {
+    fn categories_survive_stale_progress_writes_and_removal() {
         let root = tempfile::tempdir().unwrap();
         let root = root.path().to_str().unwrap();
         let mut library = Library::default();

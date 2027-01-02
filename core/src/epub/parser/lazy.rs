@@ -387,6 +387,7 @@ impl EpubBook {
                     toc.push(TocEntry {
                         title: title.clone(),
                         chapter_index: slots.len(),
+                        level: 1,
                     });
                 }
                 slots.push(Slot {
@@ -418,6 +419,7 @@ impl EpubBook {
                     .map(|(i, s)| TocEntry {
                         title: s.title.clone(),
                         chapter_index: i,
+                        level: 1,
                     })
                     .collect();
             }

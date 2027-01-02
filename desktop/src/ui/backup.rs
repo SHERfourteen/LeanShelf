@@ -349,10 +349,6 @@ impl ReaderApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(self.i18n.tf1("backup.books", &summary.books.to_string()));
                                 ui.label("·");
-                                ui.label(
-                                    self.i18n
-                                        .tf1("backup.archived", &summary.archived.to_string()),
-                                );
                                 ui.label("·");
                                 ui.label(readable_bytes(summary.file_bytes));
                             });
@@ -545,7 +541,6 @@ mod tests {
                 manifest_sha256: "0".repeat(64),
                 schema_version: 1,
                 books: 1,
-                archived: 0,
                 files: 1,
                 file_bytes: 1,
                 created_at: 1,

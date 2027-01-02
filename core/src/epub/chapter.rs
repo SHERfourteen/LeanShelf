@@ -81,6 +81,9 @@ pub struct Chapter {
 pub struct TocEntry {
     pub title: String,
     pub chapter_index: usize,
+    /// Heading depth (1 = top-level chapter, 2 = subsection).
+    #[serde(default)]
+    pub level: u8,
 }
 
 impl ContentBlock {

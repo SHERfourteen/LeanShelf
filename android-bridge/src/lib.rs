@@ -268,6 +268,7 @@ fn book_metadata(book: &EpubBook) -> String {
         "toc": book.toc.iter().map(|t| serde_json::json!({
             "title": t.title,
             "chapterIndex": t.chapter_index,
+            "level": t.level,
         })).collect::<Vec<_>>(),
         "hasCover": book.cover_data.is_some(),
         "chapterReviews": chapter_reviews,
@@ -625,9 +626,7 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_removeBookByPath(
 
     let mut library = checked_storage!(env, Library::load_from(&data_dir));
     let before = library.books.len();
-    if reader_core::library::archive::ArchiveStore::archive(&data_dir, &mut library, &[path])
-        .is_err()
-    {
+    if library.remove_by_path(&data_dir, &path).is_err() {
         return 0;
     }
     let after = library.books.len();
@@ -1901,30 +1900,6 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_nativeNote(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_bookArchive(
-    mut env: JNIEnv,
-    _class: JClass,
-    root: JString,
-    request: JString,
-) -> jstring {
-    let result = (|| {
-        let root: String = env.get_string(&root).map_err(|_| "Invalid storage")?.into();
-        let input: String = env
-            .get_string(&request)
-            .map_err(|_| "Invalid archive request")?
-            .into();
-        let value = serde_json::from_str(&input).map_err(|_| "Invalid archive request")?;
-        reader_core::library::archive::dispatch(&root, &value)
-    })();
-    let value = match result {
-        Ok(v) => serde_json::json!({"ok":true,"result":v}),
-        Err(e) => serde_json::json!({"ok":false,"error":e}),
-    };
-    env.new_string(value.to_string())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
-}
-#[unsafe(no_mangle)]
 pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_bookCategories(
     mut env: JNIEnv,
     _class: JClass,
@@ -1935,9 +1910,9 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_bookCategories(
         let root: String = env.get_string(&root).map_err(|_| "Invalid storage")?.into();
         let input: String = env
             .get_string(&request)
-            .map_err(|_| "Invalid archive request")?
+            .map_err(|_| "Invalid categories request")?
             .into();
-        let value = serde_json::from_str(&input).map_err(|_| "Invalid archive request")?;
+        let value = serde_json::from_str(&input).map_err(|_| "Invalid categories request")?;
         reader_core::library::categories::command(&root, &value)
     })();
     let value = match result {

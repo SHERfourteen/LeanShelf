@@ -31,8 +31,6 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
     internal data class Shelf(
         val books: List<BookEntry> = emptyList(),
         val classification: BookClassification = BookClassification(),
-        val archive: List<JSONObject> = emptyList(),
-        val archiveError: String? = null,
         val taxonomy: LibraryTaxonomy = LibraryTaxonomy(),
     )
 
@@ -60,12 +58,6 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
         val loaded = json.decodeFromString<List<BookEntry>>(payload).sortedByDescending { it.lastOpened }
         val reply = org.json.JSONObject(RustBridge.bookCategories(dataDir, "{}") ?: error("Missing categories"))
         check(reply.getBoolean("ok")) { reply.optString("error") }
-        val archive = runCatching {
-            val response = JSONObject(RustBridge.bookArchive(dataDir, "{}") ?: error("Missing archive"))
-            check(response.getBoolean("ok")) { response.optString("error") }
-            val values = response.getJSONArray("result")
-            List(values.length()) { values.getJSONObject(it) }
-        }
         val taxonomy = runCatching {
             val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, "{\"action\":\"list\"}") ?: error("Missing taxonomy"))
             check(reply.getBoolean("ok")) { reply.optString("error") }
@@ -73,7 +65,6 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
         }.getOrDefault(LibraryTaxonomy())
         shelf = Shelf(
             loaded, BookClassification.parse(reply.getJSONObject("result")),
-            archive.getOrDefault(shelf.archive), archive.exceptionOrNull()?.message,
             taxonomy,
         )
     }

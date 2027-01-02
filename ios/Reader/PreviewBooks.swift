@@ -151,11 +151,6 @@ struct SyncSummary: Decodable {
     let failed: [BookTransferFailure]?; let next_retry_after: UInt64?; let terminal_error: String?; let annotation_error: String?
 }
 
-struct ArchivedEntry: Decodable, Identifiable {
-    struct Book: Decodable { let hash: String; let title: String; let size: UInt64 }
-    let book: Book; let revision: UInt64; let local_available: Bool
-    var id: String { book.hash }
-}
 struct SyncMeter: Decodable {
     let phase: String; let completed: Int; let total: Int; let title: String
     var bytes: Bool? = nil
@@ -180,7 +175,6 @@ struct SyncMeter: Decodable {
         didSet { cachedRecentBooks = nil }
     }
     @Published var anchors: [String: ReadingAnchor] = [:]
-    @Published var archived: [ArchivedEntry] = []
     @Published var classification = BookClassification()
     @Published var busy = false
     @Published var error: String?
@@ -223,11 +217,9 @@ struct SyncMeter: Decodable {
         do {
             let revision = progressRevision
             let loaded = try await store.library()
-            let archive = try await store.archiveList()
             let categories = try await store.categories()
             guard !Task.isCancelled else { return }
             books = loaded
-            archived = archive
             classification = categories
             if progressRevision == revision {
                 anchors = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0.anchor) })
@@ -268,13 +260,8 @@ struct SyncMeter: Decodable {
         guard !busy else { return false }
         busy = true; defer { busy = false }
         await flush()
-        do { try await store.archive(ids: Array(ids)); await reload(); return true }
+        do { try await store.remove(ids: Array(ids)); await reload(); return true }
         catch { fail(error, title: L("common.error_operation_failed")); return false }
-    }
-    func archiveAction(_ entry: ArchivedEntry, action: String) async {
-        guard !busy else { return }; busy = true; defer { busy = false }
-        do { try await store.archiveAction(hash: entry.id, action: action); await reload() }
-        catch { fail(error, title: L("common.error_operation_failed")) }
     }
     func rename(_ entry: LibraryEntry, title: String) async -> Bool {
         guard !busy else { return false }

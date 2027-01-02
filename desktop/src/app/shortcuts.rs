@@ -166,7 +166,6 @@ impl ReaderApp {
             || self.backup.show
             || self.book_share.receive
             || self.library_confirm_delete
-            || self.library_archive_delete.is_some()
             || self.pairing_dialog_peer.is_some()
             || self.pending_book_open.is_some()
             || self.book_presentation.is_active()

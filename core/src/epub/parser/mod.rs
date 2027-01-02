@@ -316,6 +316,7 @@ impl EpubBook {
                 toc.push(TocEntry {
                     title: chapter_title,
                     chapter_index: chapter_idx,
+                    level: 1,
                 });
             }
         }
@@ -357,6 +358,7 @@ impl EpubBook {
                 .map(|(i, ch)| TocEntry {
                     title: ch.title.clone(),
                     chapter_index: i,
+                    level: 1,
                 })
                 .collect();
         }

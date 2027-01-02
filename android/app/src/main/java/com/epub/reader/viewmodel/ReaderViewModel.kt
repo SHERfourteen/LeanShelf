@@ -101,8 +101,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     var taxonomyError by mutableStateOf<String?>(null); private set
     var categoriesBusy by mutableStateOf(false); private set
     var categoriesError by mutableStateOf<String?>(null); private set
-    var archivedBooks by mutableStateOf<List<JSONObject>>(emptyList())
-        private set
     private val shelfCovers by lazy {
         ShelfCoverLoader(viewModelScope, {uri->books.any {it.uri==uri}},
             {uri->libraryRenderObserver?.coverRequested(uri)},
@@ -209,6 +207,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var updateCheckMessage by mutableStateOf<String?>(null)
         private set
+    var updateDownloading by mutableStateOf(false)
+        private set
+    var updateDownloadProgress by mutableStateOf(0)
+        private set
+    var updateDownloadError by mutableStateOf<String?>(null)
+        private set
 
     fun checkForUpdatesManually() {
         if (updateChecking) return
@@ -219,7 +223,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             updateChecking = false
             if (outcome.info != null) {
                 updateInfo = outcome.info
-                showUpdateDialog = true
+                // Verified in-app install is offered from AboutScreen; do not expose the browser-only dialog.
+                showUpdateDialog = false
             } else {
                 updateCheckMessage = if (outcome.failed) I18n.t("update.check_failed") else I18n.t("update.up_to_date")
             }
@@ -228,6 +233,31 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun consumeUpdateCheckMessage() {
         updateCheckMessage = null
+    }
+
+    /** Download, verify checksum + signer certificate, then hand the APK to the system installer. */
+    fun downloadAndInstallUpdate(info: UpdateChecker.UpdateInfo) {
+        if (updateDownloading) return
+        updateDownloading = true
+        updateDownloadProgress = 0
+        updateDownloadError = null
+        viewModelScope.launch {
+            try {
+                val verifiedApk = withContext(Dispatchers.IO) {
+                    UpdateChecker.downloadAndVerify(context, info) { progress ->
+                        updateDownloadProgress = progress
+                    }
+                }
+                updateDownloadError = null
+                UpdateChecker.installVerifiedApk(context, verifiedApk)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                updateDownloadError = I18n.tf1("update.failed", e.message ?: I18n.t("update.check_failed"))
+            } finally {
+                updateDownloading = false
+            }
+        }
     }
 
     internal val textImport = TextImportSession(viewModelScope, booksDir) { openFromPath(it) }
@@ -330,7 +360,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             val info = UpdateChecker.checkForUpdate(BuildConfig.APP_VERSION_NAME)
             if (info != null) {
                 updateInfo = info
-                showUpdateDialog = true
+                showUpdateDialog = false
             }
         }
 
@@ -368,8 +398,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             classification = snapshot.classification
             taxonomy = snapshot.taxonomy
-            archivedBooks = snapshot.archive
-            snapshot.archiveError?.let { errorMessage = it }
             if (books != snapshot.books) {
                 books.clear()
                 books.addAll(snapshot.books)
@@ -493,18 +521,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
         val books = org.json.JSONArray(); bookIds.forEach { books.put(it) }
         taxonomyCall(JSONObject().put("action", "tag-assign").put("id", tagId).put("books", books))
-    }
-
-    fun archiveAction(hash: String, action: String) {
-        github.cancelWork()
-        viewModelScope.launch {
-            try {
-                val response=withContext(Library.disk) { JSONObject(RustBridge.bookArchive(dataDir,JSONObject().put("hash",hash).put("action",action).toString()) ?: error("Missing archive result")) }
-                check(response.getBoolean("ok")) { response.optString("error") }
-                withContext(Library.disk) { library.reload() }; loadLibrary()
-                github.libraryChanged()
-            } catch (error:Exception) { errorMessage=error.message }
-        }
     }
 
     fun removeBook(entry: BookEntry) {

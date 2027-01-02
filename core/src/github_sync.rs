@@ -58,7 +58,6 @@ impl DownloadedBook {
 pub struct SyncResult {
     pub annotation_error: Option<String>,
     pub snapshots: Vec<DeviceSnapshot>,
-    pub confirmed_archives: std::collections::BTreeSet<String>,
     pub own: DeviceSnapshot,
     pub downloaded: Vec<DownloadedBook>,
     pub uploaded: usize,
@@ -256,7 +255,7 @@ impl Api {
                 return Ok(());
             };
             let sha = meta["sha"].as_str().ok_or("Invalid remote book metadata")?;
-            let mut body = json!({"message":"Delete archived reader book", "sha":sha});
+            let mut body = json!({"message":"Delete reader book", "sha":sha});
             if !self.count_contributions {
                 let identity =
                     json!({"name":"RustEpubReader Sync","email":"sync@rustepubreader.local"});
@@ -490,7 +489,6 @@ fn run(api: &Api, own: &mut DeviceSnapshot, books: Vec<LocalBook>) -> Result<Syn
     }
     Ok(SyncResult {
         annotation_error: None,
-        confirmed_archives: Default::default(),
         snapshots,
         own: own.clone(),
         downloaded,

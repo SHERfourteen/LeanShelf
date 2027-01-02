@@ -171,7 +171,7 @@ impl ReaderApp {
                                 action = Some(LibraryListAction::Classify(entry.id.clone()));
                                 ui.memory_mut(|m| m.close_popup());
                             }
-                            if design::menu_item(ui, self.i18n.t("archive.action"), false, false)
+                            if design::menu_item(ui, self.i18n.t("library.delete"), false, false)
                                 .clicked()
                             {
                                 action = Some(LibraryListAction::Remove(entry.path.clone()));
@@ -241,9 +241,6 @@ impl ReaderApp {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(self.i18n.t("archive.title")).clicked() {
-                            self.library_show_archive = true;
-                        }
                         if ui.button(self.i18n.t("transfer.receive")).clicked() {
                             self.book_share.open_receive(&self.data_dir);
                         }
@@ -365,7 +362,7 @@ impl ReaderApp {
                 });
                 design::section_gap(ui);
                 self.category_filter(ui);
-                // Inline category actions may reload a catalog changed by sync/archive.
+                // Inline category actions may reload a catalog changed by sync/deletion.
                 // Resolve display indices only after that reload.
                 self.library_selected
                     .retain(|id| self.library.books.iter().any(|e| &e.id == id));
@@ -453,7 +450,7 @@ impl ReaderApp {
                         if ui
                             .add_enabled(
                                 !self.library_selected.is_empty(),
-                                egui::Button::new(self.i18n.t("archive.action")),
+                                egui::Button::new(self.i18n.t("manage.delete")),
                             )
                             .clicked()
                         {
@@ -875,7 +872,7 @@ impl ReaderApp {
                                                                 }
                                                                 if design::menu_item(
                                                                     ui,
-                                                                    self.i18n.t("archive.action"),
+                                                                    self.i18n.t("library.delete"),
                                                                     false,
                                                                     true,
                                                                 )
@@ -939,18 +936,17 @@ impl ReaderApp {
                     scroll.state.offset.y + scroll.inner_rect.height() + 1. < scroll.content_size.y,
                 );
             });
-        self.render_archive_window(ui.ctx());
         self.shelf_covers.trim(&mut self.cover_textures);
         if self.library_confirm_delete {
-            egui::Window::new(self.i18n.t("archive.confirm"))
+            egui::Window::new(self.i18n.t("manage.delete"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ui.ctx(), |ui| {
                     ui.set_max_width(420.);
-                    ui.label(self.i18n.t("archive.note"));
+                    ui.label(self.i18n.t("manage.delete_note"));
                     ui.horizontal(|ui| {
-                        if ui.button(self.i18n.t("archive.action")).clicked() {
+                        if ui.button(self.i18n.t("manage.delete")).clicked() {
                             let paths: Vec<_> = self
                                 .library
                                 .books
@@ -958,7 +954,7 @@ impl ReaderApp {
                                 .filter(|e| self.library_selected.contains(&e.id))
                                 .map(|e| e.path.clone())
                                 .collect();
-                            if self.archive_books(&paths) {
+                            if self.remove_books(&paths) {
                                 self.library_selected.clear();
                             }
                             self.library_confirm_delete = false;
@@ -977,7 +973,7 @@ impl ReaderApp {
         }
         if let Some(path) = action_remove_path {
             self.push_feedback_log(format!("[Library] remove book: {}", path));
-            self.archive_books(&[path]);
+            self.remove_books(&[path]);
         } else if let Some((path, chapter)) = action_open_path {
             self.open_book_from_path(&path, Some(chapter));
         }
@@ -1013,7 +1009,7 @@ impl ReaderApp {
 }
 
 impl ReaderApp {
-    fn archive_books(&mut self, paths: &[String]) -> bool {
+    fn remove_books(&mut self, paths: &[String]) -> bool {
         let active = self.book_path.as_ref().is_some_and(|p| paths.contains(p));
         if active {
             if let Err(error) = self.flush_reading_position() {
@@ -1021,13 +1017,11 @@ impl ReaderApp {
                 return false;
             }
         }
-        if let Err(error) = reader_core::library::archive::ArchiveStore::archive(
-            &self.data_dir,
-            &mut self.library,
-            paths,
-        ) {
-            self.error_msg = Some(error);
-            return false;
+        for path in paths {
+            if let Err(error) = self.library.remove_by_path(&self.data_dir, path) {
+                self.error_msg = Some(error);
+                return false;
+            }
         }
         for path in paths {
             self.cover_textures.remove(path);
@@ -1038,78 +1032,9 @@ impl ReaderApp {
             self.last_synced = None;
             self.reader_navigation = Default::default();
         }
+        self.reload_library();
+        self.cloud_sync.stop();
         true
-    }
-
-    fn render_archive_window(&mut self, ctx: &egui::Context) {
-        if self.library_show_archive {
-            let result = reader_core::library::archive::ArchiveStore::load(&self.data_dir);
-            let mut action = None;
-            egui::Window::new(self.i18n.t("archive.title")).open(&mut self.library_show_archive)
-                .default_width(540.).default_height(380.).resizable(true).show(ctx,|ui| {
-                    match result {
-                        Ok(store) => {
-                            let mut entries=store.list(); entries.sort_by_key(|r|std::cmp::Reverse(r.lifecycle.revision));
-                            if entries.is_empty() { ui.label(self.i18n.t("archive.empty")); }
-                            egui::ScrollArea::vertical().max_height(430.).show(ui,|ui| {
-                                for record in entries {
-                                    let book=record.lifecycle.book;
-                                    ui.push_id(&book.hash,|ui| {
-                                        ui.strong(&book.title);
-                                        ui.small(self.i18n.t(if record.entry.as_ref().is_some_and(|e|std::path::Path::new(&e.path).is_file()) {"archive.local"} else {"archive.cloud"}));
-                                        ui.horizontal(|ui| {
-                                            if ui.button(self.i18n.t("archive.restore")).clicked() { action=Some((book.hash.clone(),reader_core::library::archive::BookState::Active)); }
-                                            if ui.button(self.i18n.t("archive.delete")).clicked() { self.library_archive_delete=Some(book.clone()); }
-                                        });
-                                        ui.separator();
-                                    });
-                                }
-                            });
-                        }
-                        Err(error)=>{ui.label(error);}
-                    }
-                });
-            if let Some((hash, state)) = action {
-                match reader_core::library::archive::ArchiveStore::change(
-                    &self.data_dir,
-                    &hash,
-                    state,
-                ) {
-                    Ok(()) => {
-                        self.reload_library();
-                        self.cloud_sync.stop();
-                    }
-                    Err(error) => self.error_msg = Some(error),
-                }
-            }
-        }
-        if let Some(book) = self.library_archive_delete.clone() {
-            egui::Window::new(self.i18n.t("archive.delete_confirm"))
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
-                .show(ctx, |ui| {
-                    ui.set_max_width(440.);
-                    ui.strong(book.title);
-                    ui.label(self.i18n.t("archive.delete_note"));
-                    ui.horizontal(|ui| {
-                        if ui.button(self.i18n.t("archive.delete")).clicked() {
-                            if let Err(error) = reader_core::library::archive::ArchiveStore::change(
-                                &self.data_dir,
-                                &book.hash,
-                                reader_core::library::archive::BookState::Deleted,
-                            ) {
-                                self.error_msg = Some(error);
-                            }
-                            self.library_archive_delete = None;
-                            self.cloud_sync.stop();
-                        }
-                        if ui.button(self.i18n.t("settings.cancel")).clicked() {
-                            self.library_archive_delete = None;
-                        }
-                    });
-                });
-        }
     }
 }
 
