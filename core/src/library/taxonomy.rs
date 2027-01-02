@@ -1286,6 +1286,21 @@ mod tests {
             assert!(!b.tags.is_empty(), "book {} has no tags", b.title);
             assert!(!b.authors.is_empty(), "book {} has no author", b.title);
         }
+        // Re-importing the same folder must be deduplicated by Rust content hash.
+        let mut library = library;
+        let before = library.books.len();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            library.import_epub(&root, &path, None, 0, None).unwrap();
+        }
+        assert_eq!(
+            library.books.len(),
+            before,
+            "duplicate folder import must be idempotent"
+        );
     }
 
     #[test]

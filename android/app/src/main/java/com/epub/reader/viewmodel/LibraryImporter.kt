@@ -118,7 +118,7 @@ internal fun looksLikeMarkdownSample(sample: String): Boolean {
 internal val FOLDER_IMPORT_EXTENSIONS = setOf("epub", "md", "markdown", "txt")
 
 /** Recursively collect document Uris under a SAF tree Uri (bounded to avoid hangs). */
-internal fun collectFolderUris(context: Context, treeUri: Uri, limit: Int = 500): List<Uri> {
+internal fun collectFolderUris(context: Context, treeUri: Uri, limit: Int = 2000): List<Uri> {
     val result = ArrayList<Uri>()
     val stack = ArrayDeque<String>()
     stack.add(DocumentsContract.getTreeDocumentId(treeUri))
