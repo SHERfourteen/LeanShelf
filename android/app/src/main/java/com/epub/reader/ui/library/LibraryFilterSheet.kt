@@ -36,6 +36,7 @@ internal fun LibraryFilterSheet(
     taxonomy: LibraryTaxonomy,
     books: List<BookEntry>,
     filters: LibraryFilterSelection,
+    matchedCount: Int? = null,
     onCategoryChange: (String?) -> Unit,
     onAuthorChange: (String?) -> Unit,
     onTagChange: (String?) -> Unit,
@@ -54,7 +55,12 @@ internal fun LibraryFilterSheet(
         Column(
             Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         ) {
-            Text(I18n.t("ui.filter"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Text(I18n.t("ui.filter"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (matchedCount != null) {
+                    Text(I18n.tf1("ui.filter_matched", matchedCount.toString()), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
 
             FilterSectionTitle(I18n.t("taxonomy.status"))
             ChipScrollRow {

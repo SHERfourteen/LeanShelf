@@ -354,7 +354,12 @@ fun LibraryScreen(
                         ) { categoryTargets = null }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { showFilterSheet = true }) {
-                                Text(if (filterSelection.isActive) I18n.t("ui.filter") + " (" + filterSelection.activeCount + ")" else I18n.t("ui.all_books"), maxLines = 1)
+                                Text(
+                                    if (filterSelection.isActive) {
+                                        I18n.t("ui.filter") + " · " + I18n.tf1("ui.filter_matched", filtered.size.toString())
+                                    } else I18n.t("ui.all_books"),
+                                    maxLines = 1,
+                                )
                                 Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp))
                             }
                         }
@@ -496,6 +501,7 @@ fun LibraryScreen(
     )
     if (showFilterSheet) LibraryFilterSheet(
         classification = classification, taxonomy = taxonomy, books = books, filters = filterSelection,
+        matchedCount = filtered.size,
         onCategoryChange = { value -> categoryFilter = value; selected = emptyList(); categoryTargets = null },
         onAuthorChange = { authorFilter = it },
         onTagChange = { tagFilter = it },
