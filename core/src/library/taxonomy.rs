@@ -164,6 +164,12 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             dirty = outcome.metadata_updated > 0 || outcome.newly_marked > 0;
             json!({ "updated": outcome.metadata_updated })
         }
+        "md-frontmatter" => {
+            let ids = requested_books(&library, request)?;
+            let updated = apply_md_frontmatter(&mut library, &ids);
+            dirty = updated > 0;
+            json!({ "updated": updated })
+        }
         "author-rename" => {
             let id = require_id(request)?;
             let name = valid_name(request["name"].as_str().unwrap_or_default())?;
@@ -654,6 +660,57 @@ pub fn backfill(library: &mut Library, root: &str) -> Result<usize, String> {
     Ok(backfill_selected(library, root, None)?.metadata_updated)
 }
 
+/// Apply `author`/`author_moc` and `tags` from Markdown YAML frontmatter to the
+/// shelf taxonomy. Idempotent: existing references are never duplicated; this is
+/// invoked right after registering a Markdown book.
+fn apply_md_frontmatter(library: &mut Library, ids: &[String]) -> usize {
+    let mut updated = 0usize;
+    for idx in 0..library.books.len() {
+        if !ids.is_empty() && !ids.iter().any(|id| id == &library.books[idx].id) {
+            continue;
+        }
+        let path = library.books[idx].path.clone();
+        let Ok(decoded) =
+            crate::txt::detect::read_bounded_prefix(std::path::Path::new(&path), 64 * 1024)
+        else {
+            continue;
+        };
+        let text = decoded.text.replace("\r\n", "\n").replace('\r', "\n");
+        let fm = crate::markdown::frontmatter::parse(&text);
+        if fm.body_offset == 0 {
+            continue;
+        }
+        let mut changed = false;
+        if let Some(name) = fm.author.filter(|s| !s.trim().is_empty()) {
+            if let Some(id) = ensure_author(library, &name) {
+                if !library.books[idx].authors.iter().any(|r| r.id == id) {
+                    library.books[idx].authors.push(AuthorRef {
+                        id,
+                        role: "aut".to_string(),
+                    });
+                    changed = true;
+                }
+            }
+        }
+        for raw in fm.tags {
+            if let Some(id) = ensure_tag(library, &raw) {
+                if !library.books[idx].tags.iter().any(|r| r.id == id) {
+                    library.books[idx].tags.push(TagRef {
+                        id,
+                        source: TagSource::Manual,
+                    });
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            library.books[idx].taxonomy_backfilled = true;
+            updated += 1;
+        }
+    }
+    updated
+}
+
 fn backfill_selected(
     library: &mut Library,
     root: &str,
@@ -670,7 +727,9 @@ fn backfill_selected(
             selected.push(book.id.clone());
         }
     }
-    let mut metadata_updated = 0usize;
+    // Markdown frontmatter carries author/tags outside BookConfig.metadata; apply
+    // it before the backfilled short-circuit so existing books also pick it up.
+    let mut metadata_updated = apply_md_frontmatter(library, &selected);
     let mut newly_marked = 0usize;
     for id in selected {
         let Some(idx) = library.books.iter().position(|b| b.id == id) else {
@@ -1123,6 +1182,66 @@ mod tests {
         library
             .add_or_update_from_bytes(root, title.into(), title.as_bytes(), 0, None)
             .unwrap()
+    }
+
+    #[test]
+    fn md_frontmatter_action_applies_inline_tags_and_wiki_author() {
+        let (_dir, root) = temp_root();
+        let md = "---\ntitle: 测试书\nauthor_moc: \"[[MOC-作者-Kars|Kars]]\"\ntags: [现代, 同人, 岳母]\n---\n# 第一章\n\n正文\n";
+        let source = std::path::Path::new(&root).join("source.md");
+        std::fs::write(&source, md).unwrap();
+        let mut library = Library::default();
+        let book = library
+            .import_epub(&root, &source, None, 0, None)
+            .unwrap()
+            .0;
+        library.save_to(&root).unwrap();
+        let reply = command(
+            &root,
+            &json!({"action": "md-frontmatter", "books": [book.id]}),
+        )
+        .unwrap();
+        assert_eq!(reply["updated"], 1);
+        let library = Library::load_from(&root).unwrap();
+        let entry = library.books.iter().find(|b| b.id == book.id).unwrap();
+        assert_eq!(
+            library
+                .authors
+                .iter()
+                .find(|a| a.id == entry.authors[0].id)
+                .unwrap()
+                .name,
+            "Kars"
+        );
+        let mut names: Vec<&str> = entry
+            .tags
+            .iter()
+            .map(|r| {
+                library
+                    .tags
+                    .iter()
+                    .find(|t| t.id == r.id)
+                    .unwrap()
+                    .name
+                    .as_str()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["同人", "岳母", "现代"]);
+        // Backfill on already-marked books must still pick up frontmatter tags/author.
+        library.save_to(&root).unwrap();
+        command(&root, &json!({"action": "backfill"})).unwrap();
+        let library = Library::load_from(&root).unwrap();
+        assert_eq!(
+            library
+                .books
+                .iter()
+                .find(|b| b.id == book.id)
+                .unwrap()
+                .tags
+                .len(),
+            3
+        );
     }
 
     #[test]

@@ -1,12 +1,14 @@
 //! Minimal YAML frontmatter extraction for Markdown books.
 //!
-//! Only `title` and `author` are needed for the native reader; other keys are
-//! ignored. A malformed block (missing closing delimiter) is left in the body.
+//! Extracts `title`, `author` (including `author_moc`) and `tags` for the native
+//! reader and shelf taxonomy. A malformed block (missing closing delimiter) is
+//! left in the body.
 
 #[derive(Debug, Default)]
 pub struct FrontMatter {
     pub title: Option<String>,
     pub author: Option<String>,
+    pub tags: Vec<String>,
     /// Byte offset of the document body after the closing delimiter line.
     pub body_offset: usize,
 }
@@ -87,13 +89,34 @@ fn parse_entries(entries: &[String], out: &mut FrontMatter) {
             "title" if out.title.is_none() => {
                 out.title = scalar_or_list(&value, &list_items);
             }
-            "author" | "authors" if out.author.is_none() => {
+            "author" | "authors" | "author_moc" if out.author.is_none() => {
                 out.author = scalar_or_list(&value, &list_items);
+            }
+            "tags" | "tag" => {
+                out.tags.extend(parse_list(&value, &list_items));
             }
             _ => {}
         }
         i = j;
     }
+}
+
+fn parse_list(value: &str, list: &[String]) -> Vec<String> {
+    let mut items: Vec<String> = list
+        .iter()
+        .map(|s| clean_scalar(s))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let value = value.trim();
+    if value.starts_with('[') && value.ends_with(']') && value.len() >= 2 {
+        let inner = &value[1..value.len() - 1];
+        items.extend(inner.split(',').map(clean_scalar).filter(|s| !s.is_empty()));
+    } else if !value.is_empty() && items.is_empty() {
+        items.push(clean_scalar(value));
+    }
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|s| seen.insert(s.clone()));
+    items
 }
 
 fn scalar_or_list(value: &str, list: &[String]) -> Option<String> {
@@ -125,14 +148,20 @@ fn scalar_or_list(value: &str, list: &[String]) -> Option<String> {
 }
 
 fn clean_scalar(raw: &str) -> String {
-    let value = raw.trim();
+    let mut value = raw.trim();
     let bytes = value.as_bytes();
     if bytes.len() >= 2 {
         let first = bytes[0];
         let last = bytes[bytes.len() - 1];
         if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
-            return value[1..value.len() - 1].to_string();
+            value = &value[1..value.len() - 1];
         }
+    }
+    // Obsidian wiki link "[[MOC-作者-Kars|Kars]]" -> display alias "Kars".
+    if let Some(inner) = value.strip_prefix("[[").and_then(|s| s.strip_suffix("]]")) {
+        let target = inner.split('|').nth(1).unwrap_or(inner).trim();
+        let leaf = target.rsplit('/').next().unwrap_or(target).trim();
+        return leaf.to_string();
     }
     value.to_string()
 }

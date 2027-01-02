@@ -31,9 +31,10 @@ fn all_text(blocks: &[ContentBlock]) -> String {
 fn frontmatter_extracts_title_author_and_is_not_body() {
     let path =
         write_md("---\ntitle: \"My Book\"\nauthor: 张三\ntags: [a, b]\n---\n# 第一章\n\n正文\n");
-    let (title, author) = read_markdown_metadata(&path).unwrap();
-    assert_eq!(title, "My Book");
-    assert_eq!(author, "张三");
+    let meta = read_markdown_metadata(&path).unwrap();
+    assert_eq!(meta.title, "My Book");
+    assert_eq!(meta.author, "张三");
+    assert_eq!(meta.tags, vec!["a", "b"]);
     let book = open_markdown_book(&path).unwrap();
     assert_eq!(book.title, "My Book");
     assert_eq!(book.chapters.len(), 1);
@@ -41,6 +42,23 @@ fn frontmatter_extracts_title_author_and_is_not_body() {
     let text = all_text(&book.chapters[0].blocks);
     assert_eq!(text, "正文");
     assert!(!text.contains("title:"));
+}
+
+#[test]
+fn frontmatter_reads_inline_tags_and_author_moc() {
+    let path = write_md(
+        "---\ntitle: 测试书\nauthor_moc: Kars\ntags: [现代, 同人, 岳母, \"母女\", '后宫']\nfandom: 崩坏3\n---\n# 第一章\n\n正文\n",
+    );
+    let meta = read_markdown_metadata(&path).unwrap();
+    assert_eq!(meta.title, "测试书");
+    assert_eq!(meta.author, "Kars");
+    assert_eq!(meta.tags, vec!["现代", "同人", "岳母", "母女", "后宫"]);
+    let wiki = write_md(
+        "---\ntitle: 另一本\nauthor_moc: \"[[MOC-作者-Kars|Kars]]\"\ntags: [现代, 同人]\n---\n# 第一章\n\n正文\n",
+    );
+    let wiki_meta = read_markdown_metadata(&wiki).unwrap();
+    assert_eq!(wiki_meta.author, "Kars");
+    assert_eq!(wiki_meta.tags, vec!["现代", "同人"]);
 }
 
 #[test]

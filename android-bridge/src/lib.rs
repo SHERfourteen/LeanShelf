@@ -1216,12 +1216,16 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_readEpubMetadata(
         Err(_) => return std::ptr::null_mut(),
     };
     if !is_zip_book(&path) {
-        let Some((title, author)) =
-            reader_core::markdown::read_markdown_metadata(std::path::Path::new(&path))
+        let Some(meta) = reader_core::markdown::read_markdown_metadata(std::path::Path::new(&path))
         else {
             return std::ptr::null_mut();
         };
-        let json = serde_json::json!({ "title": title, "author": author }).to_string();
+        let json = serde_json::json!({
+            "title": meta.title,
+            "author": meta.author,
+            "tags": meta.tags,
+        })
+        .to_string();
         return jni_string_or_null!(env, &json);
     }
     match reader_core::epub::EpubBook::read_metadata(&path) {

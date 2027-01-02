@@ -5,7 +5,7 @@
 //! crates. Encoding detection reuses the TXT pipeline.
 
 mod blocks;
-mod frontmatter;
+pub mod frontmatter;
 mod inline;
 #[cfg(test)]
 mod tests;
@@ -78,8 +78,16 @@ pub fn open_markdown_book(path: &Path) -> Result<EpubBook, String> {
     })
 }
 
-/// Read title and author for metadata-only requests without parsing the body.
-pub fn read_markdown_metadata(path: &Path) -> Option<(String, String)> {
+/// Frontmatter metadata returned without parsing the Markdown body.
+#[derive(Clone, Debug, Default)]
+pub struct MarkdownMetadata {
+    pub title: String,
+    pub author: String,
+    pub tags: Vec<String>,
+}
+
+/// Read title, author and tags for metadata-only requests without parsing the body.
+pub fn read_markdown_metadata(path: &Path) -> Option<MarkdownMetadata> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_MD_BYTES {
         return None;
@@ -94,7 +102,11 @@ pub fn read_markdown_metadata(path: &Path) -> Option<(String, String)> {
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| file_stem(path));
     let author = fm.author.unwrap_or_default();
-    Some((title, author))
+    Some(MarkdownMetadata {
+        title,
+        author,
+        tags: fm.tags,
+    })
 }
 
 fn map_txt_error(error: crate::txt::TxtError) -> String {

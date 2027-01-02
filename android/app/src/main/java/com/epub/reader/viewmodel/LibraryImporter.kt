@@ -169,10 +169,23 @@ internal class LibraryImporter(private val context: Context, private val library
         process(uri, describe(uri), text, epub)
 
     private fun register(file: File, fallback: String): String {
-        val title = runCatching {
-            RustBridge.readEpubMetadata(file.absolutePath)?.let { JSONObject(it).optString("title") }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback.ifBlank { "Untitled" }
-        return library.registerBook(title, file.absolutePath).uri
+        val metadata = runCatching {
+            RustBridge.readEpubMetadata(file.absolutePath)?.let(::JSONObject)
+        }.getOrNull()
+        val title = metadata?.optString("title")?.takeIf { it.isNotBlank() }
+            ?: fallback.ifBlank { "Untitled" }
+        val entry = library.registerBook(title, file.absolutePath)
+        // Apply Markdown frontmatter author/tags to the shelf taxonomy (idempotent).
+        if (file.extension.equals("md", true) || file.extension.equals("markdown", true)) {
+            runCatching {
+                val request = JSONObject()
+                    .put("action", "md-frontmatter")
+                    .put("books", org.json.JSONArray().put(entry.id))
+                    .toString()
+                RustBridge.bookTaxonomy(context.filesDir.absolutePath, request)
+            }
+        }
+        return entry.uri
     }
 
     /** Refresh on IO. A file that disappears during scanning must not hide the rest of the shelf. */
