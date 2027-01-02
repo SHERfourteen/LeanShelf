@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -270,6 +271,23 @@ fun LibraryScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                     }
+                    IconButton(onClick = onOpenFilePicker) {
+                        Icon(Icons.Default.Add, I18n.t("ui.import"))
+                    }
+                    Box {
+                        IconButton(onClick = { showMore = true }) {
+                            Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"))
+                        }
+                        DropdownMenu(showMore, { showMore = false }) {
+                            DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showMore = false; onReceiveBooks() })
+                            DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
+                            DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
+                            DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
+                            DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
+                            DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
+                            DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
+                        }
+                    }
                 }
             }
         }
@@ -448,7 +466,7 @@ fun LibraryScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 18.dp, start = 20.dp, end = 20.dp)
-                .widthIn(max = 320.dp)
+                .widthIn(max = 220.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
@@ -456,34 +474,15 @@ fun LibraryScreen(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val itemModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSearchActiveChange(true) }
-            Column(itemModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val searchModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSearchActiveChange(true) }
+            Column(searchModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Search, contentDescription = I18n.t("ui.search_books"))
                 Text(I18n.t("ui.search_books"), fontSize = 10.sp, maxLines = 1)
             }
-            val importModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenFilePicker)
-            Column(importModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Add, contentDescription = I18n.t("ui.import"))
-                Text(I18n.t("ui.import"), fontSize = 10.sp, maxLines = 1)
-            }
-            Box(Modifier.weight(1f)) {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { showMore = true }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = I18n.t("ui.more"))
-                    Text(I18n.t("ui.more"), fontSize = 10.sp, maxLines = 1)
-                }
-                DropdownMenu(showMore, { showMore = false }) {
-                    DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showMore = false; onReceiveBooks() })
-                    DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
-                    DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
-                    DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
-                    DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
-                    DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
-                    DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
-                    DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
-                }
+            val settingsModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenSettings)
+            Column(settingsModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Settings, contentDescription = I18n.t("settings.title"))
+                Text(I18n.t("settings.title"), fontSize = 10.sp, maxLines = 1)
             }
         }
         }
