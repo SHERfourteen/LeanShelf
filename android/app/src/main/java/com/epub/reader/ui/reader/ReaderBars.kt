@@ -66,10 +66,10 @@ internal fun ReaderBottomPanel(
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val frac = progressFraction.coerceIn(0f, 1f)
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(chapterLabel, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${(frac * 100).roundToInt()}%", fontSize = 11.sp, maxLines = 1,
-                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(chapterLabel, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${(frac * 100).roundToInt()}%", fontSize = 12.5.sp, maxLines = 1,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             }
             Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
@@ -83,10 +83,10 @@ internal fun ReaderBottomPanel(
                         onOpenGroupChange(if (openGroup == ReaderPanelGroup.Display) null else ReaderPanelGroup.Display)
                     }
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Display, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode"), maxLines = 1) },
+                        DropdownMenuItem(text = { Text(I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
                             onClick = { dismiss(); onToggleDayNight() })
-                        DropdownMenuItem(text = { Text(I18n.t("settings.appearance_title"), maxLines = 1) }, onClick = { act(onOpenSettings) })
-                        DropdownMenuItem(text = { Text(I18n.t("settings.more"), maxLines = 1) }, onClick = { act(onOpenMoreSettings) })
+                        DropdownMenuItem(text = { Text(I18n.t("settings.appearance_title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenSettings) })
+                        DropdownMenuItem(text = { Text(I18n.t("settings.more"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenMoreSettings) })
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -94,8 +94,8 @@ internal fun ReaderBottomPanel(
                         onOpenGroupChange(if (openGroup == ReaderPanelGroup.Find) null else ReaderPanelGroup.Find)
                     }
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Find, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { act(onToggleSearch) })
-                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { act(onShowStatistics) })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onToggleSearch) })
+                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onShowStatistics) })
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -103,8 +103,8 @@ internal fun ReaderBottomPanel(
                         onOpenGroupChange(if (openGroup == ReaderPanelGroup.Annotate) null else ReaderPanelGroup.Annotate)
                     }
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Annotate, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), maxLines = 1) }, onClick = { act(onShowAnnotations) })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { act(onOpenCorrection) })
+                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onShowAnnotations) })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenCorrection) })
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -112,7 +112,7 @@ internal fun ReaderBottomPanel(
                         onOpenGroupChange(if (openGroup == ReaderPanelGroup.Sync) null else ReaderPanelGroup.Sync)
                     }
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Sync, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), maxLines = 1) },
+                        DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
                             enabled = !syncingProgress, onClick = { act(onSyncProgress) })
                     }
                 }
@@ -129,7 +129,7 @@ private fun ReaderPanelItem(modifier: Modifier, icon: androidx.compose.ui.graphi
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-        Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

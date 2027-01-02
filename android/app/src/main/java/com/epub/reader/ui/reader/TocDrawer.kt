@@ -109,7 +109,8 @@ fun TocDrawerContent(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = I18n.tf1("ui.chapter", (currentChapter + 1).toString()),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = AccentBlue,
                         maxLines = 1,
                     )
@@ -141,15 +142,15 @@ fun TocDrawerContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = bookTitle,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = I18n.tf2("toc.summary", chapterCount.toString(), "${(currentFrac * 100).roundToInt()}%"),
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -204,7 +205,8 @@ fun TocDrawerContent(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "↳ " + entry.title,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -220,7 +222,7 @@ fun TocDrawerContent(
                                 .background(if (isSelected) AccentBlue.copy(alpha = 0.10f) else Color.Transparent),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (isSelected) {
@@ -231,7 +233,8 @@ fun TocDrawerContent(
                                 if (prefix.isNotEmpty()) {
                                     Text(
                                         text = prefix,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -240,8 +243,8 @@ fun TocDrawerContent(
                                 }
                                 Text(
                                     text = if (prefix.isNotEmpty()) rest else entry.title,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontSize = 16.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSelected) AccentBlue else if (frac >= 0.999f) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -258,8 +261,8 @@ fun TocDrawerContent(
                                     ) {
                                         Text(
                                             text = "${(frac * 100).roundToInt()}%",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
                                             color = AccentBlue,
                                             maxLines = 1,
                                         )
