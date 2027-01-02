@@ -30,6 +30,9 @@ import kotlinx.coroutines.CancellationException
 
 private const val ACTION_VIEW_INTENT = "android.intent.action.VIEW"
 private const val EPUB_MIME_TYPE = "application/epub+zip"
+private val MARKDOWN_MIME_TYPES = setOf("text/markdown", "text/x-markdown")
+private const val UPDATE_CHECK_DELAY_MS = 2500L
+private val BUILTIN_FONT_NAMES = setOf("Sans", "Serif", "Monospace")
 
 /** Pure check for external ACTION_VIEW EPUB intents (content:// or file://). Kept JVM-only for unit tests. */
 internal fun isExternalEpubView(
@@ -41,12 +44,15 @@ internal fun isExternalEpubView(
     if (action != ACTION_VIEW_INTENT) return false
     if (scheme != "content" && scheme != "file") return false
     if (uriString.isNullOrBlank()) return false
-    if (mimeType?.trim()?.equals(EPUB_MIME_TYPE, ignoreCase = true) == true) return true
+    val mime = mimeType?.trim()?.lowercase()
+    if (mime == EPUB_MIME_TYPE || mime in MARKDOWN_MIME_TYPES) return true
     val decoded = runCatching {
         java.net.URLDecoder.decode(uriString.replace("+", "%2B"), Charsets.UTF_8.name())
     }.getOrDefault(uriString)
     val lastSegment = decoded.substringBefore('?').substringBefore('#').substringAfterLast('/')
-    return lastSegment.endsWith(".epub", ignoreCase = true)
+    return lastSegment.endsWith(".epub", ignoreCase = true) ||
+        lastSegment.endsWith(".md", ignoreCase = true) ||
+        lastSegment.endsWith(".markdown", ignoreCase = true)
 }
 
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
@@ -199,6 +205,30 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var showUpdateDialog by mutableStateOf(false)
         private set
+    var updateChecking by mutableStateOf(false)
+        private set
+    var updateCheckMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun checkForUpdatesManually() {
+        if (updateChecking) return
+        updateChecking = true
+        updateCheckMessage = null
+        viewModelScope.launch {
+            val outcome = UpdateChecker.check(BuildConfig.APP_VERSION_NAME)
+            updateChecking = false
+            if (outcome.info != null) {
+                updateInfo = outcome.info
+                showUpdateDialog = true
+            } else {
+                updateCheckMessage = if (outcome.failed) I18n.t("update.check_failed") else I18n.t("update.up_to_date")
+            }
+        }
+    }
+
+    fun consumeUpdateCheckMessage() {
+        updateCheckMessage = null
+    }
 
     internal val textImport = TextImportSession(viewModelScope, booksDir) { openFromPath(it) }
 
@@ -255,6 +285,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         classDiscriminator = "type" 
     }
 
+    /** 已选自定义字体才需要启动期发现系统字体；内置字体无需扫描。 */
+    private fun needsSystemFontDiscovery(): Boolean {
+        val selected = listOf(settings.layout.fontFamily, settings.layout.latinFontFamily)
+        return selected.any { it.isNotEmpty() && it !in BUILTIN_FONT_NAMES }
+    }
+
     init {
         viewModelScope.launch {
             while (isActive) {
@@ -262,7 +298,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 sampleActivity()
             }
         }
-        settings.discoverFonts(viewModelScope)
+        // 默认内置字体不在启动期扫描系统字体；字体列表在选择器打开时按需发现。
+        if (needsSystemFontDiscovery()) {
+            settings.discoverFonts(viewModelScope)
+        }
         if (autoStartSharing) {
             nearby.startServer()
         }
@@ -285,8 +324,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         nearby.discovery.start()
-        // 启动时检查更新
+        // 启动时检查更新：延后到首屏稳定后再请求，避免与书库首屏加载争抢资源
         viewModelScope.launch {
+            delay(UPDATE_CHECK_DELAY_MS)
             val info = UpdateChecker.checkForUpdate(BuildConfig.APP_VERSION_NAME)
             if (info != null) {
                 updateInfo = info

@@ -14,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -34,6 +35,54 @@ internal fun resumeLocation(entry: BookEntry, chapter: Int, source: Chapter): Re
     return ReaderLocation(chapter, entry.lastBlock, utf16TextOffset(text, entry.lastCharOffset))
 }
 
+/**
+ * Throttles publication of scroll-only location changes (same chapter and block, only
+ * [ReaderLocation.charOffset] differs) so scrolling does not invalidate every reader
+ * each frame. Block/chapter changes and navigation bypass this and reset it. The latest
+ * deferred value is retained so the final position is never lost.
+ */
+internal class ScrollLocationThrottle(
+    private val minIntervalMs: Long,
+    private val now: () -> Long,
+) {
+    private var lastPublishedAt = Long.MIN_VALUE
+    private var pending: ReaderLocation? = null
+
+    val pendingLocation: ReaderLocation? get() = pending
+
+    /** Milliseconds until a deferred location may be published; 0 when ready now. */
+    fun delayUntilReady(): Long {
+        if (lastPublishedAt == Long.MIN_VALUE) return 0L
+        return (minIntervalMs - (now() - lastPublishedAt)).coerceAtLeast(0L)
+    }
+
+    /** Returns the location to publish now, or null when [next] must wait for the window. */
+    fun offer(next: ReaderLocation): ReaderLocation? {
+        if (delayUntilReady() > 0L) {
+            pending = next
+            return null
+        }
+        pending = null
+        lastPublishedAt = now()
+        return next
+    }
+
+    /** Returns the deferred location once its window elapsed, otherwise null. */
+    fun takeReady(): ReaderLocation? {
+        val deferred = pending ?: return null
+        if (delayUntilReady() > 0L) return null
+        pending = null
+        lastPublishedAt = now()
+        return deferred
+    }
+
+    /** Drops deferred state after an immediate publish or discard. */
+    fun reset() {
+        pending = null
+        lastPublishedAt = now()
+    }
+}
+
 /** Main-thread owner of the active book, its UTF-16 cursor, jump history and sync revisions. */
 internal class ReadingProgress(
     private val scope: CoroutineScope,
@@ -46,6 +95,7 @@ internal class ReadingProgress(
     companion object {
         private const val LAST_BOOK_URI = "last_book_uri"
         private const val LAST_BOOK_CHAPTER = "last_book_chapter"
+        private const val SCROLL_LOCATION_THROTTLE_MS = 130L
         private val json = Json { ignoreUnknownKeys = true }
     }
 
@@ -73,7 +123,48 @@ internal class ReadingProgress(
     }
     private var writes = SaveSession()
     private var revision = 0L
-    suspend fun awaitSaved() { saving?.join() }
+    private val scrollThrottle = ScrollLocationThrottle(SCROLL_LOCATION_THROTTLE_MS) { System.nanoTime() / 1_000_000L }
+    private var scrollFlush: Job? = null
+
+    private fun cancelScrollFlush() {
+        scrollFlush?.cancel()
+        scrollFlush = null
+    }
+
+    private fun discardScrollLocation() {
+        cancelScrollFlush()
+        scrollThrottle.reset()
+    }
+
+    /** Publishes and saves any deferred scroll position immediately. */
+    private fun flushScrollLocation() {
+        cancelScrollFlush()
+        val deferred = scrollThrottle.pendingLocation
+        scrollThrottle.reset()
+        if (deferred != null) location = deferred
+        save()
+    }
+
+    private fun scheduleScrollFlush() {
+        if (scrollFlush?.isActive == true) return
+        scrollFlush = scope.launch {
+            while (true) {
+                val wait = scrollThrottle.delayUntilReady()
+                if (wait > 0L) delay(wait)
+                val deferred = scrollThrottle.takeReady() ?: break
+                if (book != null && uri != null && location != deferred) {
+                    location = deferred
+                    save()
+                }
+                break
+            }
+        }
+    }
+
+    suspend fun awaitSaved() {
+        flushScrollLocation()
+        saving?.join()
+    }
 
     private var generation = 0
     private var pending: Job? = null
@@ -93,6 +184,7 @@ internal class ReadingProgress(
     fun libraryRestored() { revision++ }
 
     fun open(result: OpenedBook) {
+        flushScrollLocation()
         invalidateJump()
         revision++
         val entry = result.entry
@@ -118,7 +210,7 @@ internal class ReadingProgress(
 
     fun close() {
         val path = uri ?: return
-        if (!remotePending) save()
+        if (!remotePending) flushScrollLocation() else discardScrollLocation()
         invalidateJump()
         prefs.edit().remove(historyKey).apply()
         clearLastBookIfMatches(path)
@@ -140,7 +232,7 @@ internal class ReadingProgress(
 
     fun persist() {
         if (book == null) return
-        if (!remotePending) save()
+        if (!remotePending) flushScrollLocation() else save()
         persistHistory()
     }
 
@@ -159,6 +251,7 @@ internal class ReadingProgress(
         val publication = book ?: return
         val chapter = requested.chapter
         if (chapter !in publication.chapters.indices) return
+        flushScrollLocation()
         invalidateJump()
         val request = anchor
         remotePending = remote
@@ -173,6 +266,7 @@ internal class ReadingProgress(
                     ReaderLocation(chapter, block, offset)
                 }
                 if (generation != request.navigation || (remote && request != anchor)) return@launch
+                discardScrollLocation()
                 if (target == location) {
                     if (returning && history.lastOrNull()?.location == requested) {
                         history = history.dropLast(1)
@@ -211,9 +305,10 @@ internal class ReadingProgress(
     fun applyRemote(target: ReaderLocation): Boolean {
         val current = book ?: return false
         if (target.chapter !in current.chapters.indices) return false
-        if (target.chapter == location.chapter && target.block == location.block) {
-            val source = current.chapters[location.chapter].blocks.getOrNull(location.block)
-            if (unicodeScalarOffset(readerSourceText(source), location.charOffset) == target.charOffset) {
+        val currentLocation = scrollThrottle.pendingLocation ?: location
+        if (target.chapter == currentLocation.chapter && target.block == currentLocation.block) {
+            val source = current.chapters[currentLocation.chapter].blocks.getOrNull(currentLocation.block)
+            if (unicodeScalarOffset(readerSourceText(source), currentLocation.charOffset) == target.charOffset) {
                 // A newer offer can point back at the visible page while the
                 // previous remote chapter is still being decoded.
                 if (remotePending) invalidateJump()
@@ -227,8 +322,22 @@ internal class ReadingProgress(
     fun update(block: Int, charOffset: Int) {
         val chapter = book?.chapters?.getOrNull(location.chapter) ?: return
         val next = ReaderLocation(location.chapter, block.coerceIn(0, chapter.blocks.lastIndex.coerceAtLeast(0)), charOffset.coerceAtLeast(0))
-        if (location == next) return
+        if ((scrollThrottle.pendingLocation ?: location) == next) return
         if (remotePending) invalidateJump()
+        if (next.block == location.block) {
+            // Same chapter and block: only the character offset moved, so coalesce
+            // rapid scroll updates while always retaining the latest position.
+            val publish = scrollThrottle.offer(next)
+            if (publish != null) {
+                cancelScrollFlush()
+                location = publish
+                save()
+            } else {
+                scheduleScrollFlush()
+            }
+            return
+        }
+        discardScrollLocation()
         location = next
         save()
     }

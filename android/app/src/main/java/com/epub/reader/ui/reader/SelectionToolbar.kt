@@ -32,15 +32,13 @@ enum class SelectionAction {
     COPY,
     HIGHLIGHT,
     NOTE,
-    DICTIONARY,
-    TRANSLATE,
     CORRECT,
 }
 
 // ─── 自定义 TextToolbar 实现 ───
 
 /**
- * 拦截系统原生的文本选中弹窗 (Copy / Paste / Select All)。 替换为 app 自定义的悬浮菜单，包含：复制、高亮、笔记、词典、翻译、更改为…
+ * 拦截系统原生的文本选中弹窗 (Copy / Paste / Select All)。 替换为 app 自定义的悬浮菜单，包含：复制、高亮、笔记、更改为…
  *
  * @param onShowMenu 当系统请求显示菜单时触发（带选区坐标、copy 回调）
  * @param onHideMenu 当系统请求隐藏菜单时触发
@@ -74,7 +72,7 @@ class CustomTextToolbar(
 
 // ─── 悬浮选区菜单 Compose UI ───
 
-/** 自定义的文本选中悬浮操作栏。 显示在选区上方，提供：复制、高亮、笔记、词典、翻译、更改为… */
+/** 自定义的文本选中悬浮操作栏。 显示在选区上方，提供：复制、高亮、笔记、更改为… */
 @Composable
 fun SelectionFloatingMenu(
     visible: Boolean,
@@ -104,6 +102,9 @@ fun SelectionFloatingMenu(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
+            Box(
+                modifier = Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onDismiss)
+            )
             Box(
                 modifier =
                     Modifier.offset { IntOffset(0, yOffset.toInt()) }.padding(horizontal = 24.dp)
@@ -166,20 +167,6 @@ fun SelectionFloatingMenu(
                                 tint = Color(0xFF66BB6A),
                                 textColor = textClr,
                                 onClick = { onAction(SelectionAction.NOTE, null) },
-                            )
-                            SelectionMenuItem(
-                                icon = Icons.AutoMirrored.Filled.MenuBook,
-                                label = I18n.t("selection.dictionary"),
-                                tint = iconClr,
-                                textColor = textClr,
-                                onClick = { onAction(SelectionAction.DICTIONARY, null) },
-                            )
-                            SelectionMenuItem(
-                                icon = Icons.Default.Translate,
-                                label = I18n.t("selection.translate"),
-                                tint = Color(0xFF42A5F5),
-                                textColor = textClr,
-                                onClick = { onAction(SelectionAction.TRANSLATE, null) },
                             )
                             SelectionMenuItem(
                                 icon = Icons.Default.Edit,

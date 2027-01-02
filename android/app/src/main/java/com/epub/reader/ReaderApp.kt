@@ -18,6 +18,7 @@ import com.zhongbai233.epub.reader.ui.library.BookPresentationOverlay
 import com.zhongbai233.epub.reader.ui.library.LibraryHost
 import com.zhongbai233.epub.reader.ui.library.LibraryNavigation
 import com.zhongbai233.epub.reader.ui.reader.MultiPlatformSyncDialog
+import com.zhongbai233.epub.reader.ui.reader.ReaderDrawerSide
 import com.zhongbai233.epub.reader.ui.reader.ReaderHost
 import com.zhongbai233.epub.reader.ui.reader.ReadingStatsSheet
 import com.zhongbai233.epub.reader.viewmodel.ReaderViewModel
@@ -53,6 +54,7 @@ internal fun ReaderApp(vm: ReaderViewModel, shareLink: String? = null, consumeSh
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var activeDrawer by remember { mutableStateOf<ReaderDrawerSide?>(null) }
     val library = rememberSaveable(saver = LibraryNavigation.saver) {
         LibraryNavigation(BuildConfig.DEBUG && context.intent.getBooleanExtra("github_login_preview", false))
     }
@@ -113,7 +115,7 @@ internal fun ReaderApp(vm: ReaderViewModel, shareLink: String? = null, consumeSh
                     alpha = if (bookMotion.active && bookMotion.showShelf) 0f else 1f
                 }) {
                     ReaderHost(
-                        vm, currentBook, bookMotion, drawerState,
+                        vm, currentBook, bookMotion, drawerState, activeDrawer, { activeDrawer = it },
                         showMultiPlatformSyncDialog, openSync = { showMultiPlatformSyncDialog = true },
                         closeReader = { closeReader() },
                     )

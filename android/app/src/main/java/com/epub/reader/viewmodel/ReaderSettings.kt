@@ -11,7 +11,6 @@ import com.zhongbai233.epub.reader.model.AppearanceLinkage
 import com.zhongbai233.epub.reader.model.ReadingAppearance
 import com.zhongbai233.epub.reader.util.FontDiscovery
 import com.zhongbai233.epub.reader.util.FontItem
-import com.zhongbai233.epub.reader.util.GitHubTokenStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,9 +25,15 @@ internal data class ReadingLayout(
     val paraSpacing: Float = 0.5f,
     val textIndent: Int = 2,
     val titleFontScale: Float = 1.5f,
+    val fontWeight: Int = 400,
 ) {
     fun normalized() = copy(
         fontSize = fontSize.coerceIn(12f, 40f),
+        fontWeight = when {
+            fontWeight <= 300 -> 300
+            fontWeight >= 700 -> 800
+            else -> (((fontWeight + 50) / 100) * 100).coerceIn(300, 600)
+        },
         lineSpacing = lineSpacing.coerceIn(1f, 3f),
         paraSpacing = paraSpacing.coerceIn(0f, 2f),
         textIndent = textIndent.coerceIn(0, 4),
@@ -61,10 +66,9 @@ internal class ReaderSettings(
         const val PARA_SPACING = "para_spacing"
         const val TEXT_INDENT = "text_indent"
         const val TITLE_FONT_SCALE = "title_font_scale"
+        const val FONT_WEIGHT = "reader_font_weight"
     }
 
-    val translation = LookupService(context, prefs, "translate", reportError)
-    val dictionary = LookupService(context, prefs, "dictionary", reportError)
     var layout by mutableStateOf(readLayout())
         private set
     var appearanceLinkage by mutableStateOf(AppearanceLinkage.firstRun())
@@ -131,6 +135,7 @@ internal class ReaderSettings(
             paraSpacing = prefs.getFloat(PARA_SPACING, defaults.paraSpacing),
             textIndent = prefs.getInt(TEXT_INDENT, defaults.textIndent),
             titleFontScale = prefs.getFloat(TITLE_FONT_SCALE, defaults.titleFontScale),
+            fontWeight = prefs.getInt(FONT_WEIGHT, defaults.fontWeight),
         ).normalized()
     }
 
@@ -142,6 +147,7 @@ internal class ReaderSettings(
         putFloat(PARA_SPACING, value.paraSpacing)
         putInt(TEXT_INDENT, value.textIndent)
         putFloat(TITLE_FONT_SCALE, value.titleFontScale)
+        putInt(FONT_WEIGHT, value.fontWeight)
     }
 
     fun updateLayout(change: ReadingLayout.() -> ReadingLayout) {
@@ -203,63 +209,3 @@ internal class ReaderSettings(
     }
 }
 
-/** Translation and dictionary use independent preferences and encrypted credential slots. */
-internal class LookupService(
-    private val context: Context,
-    private val prefs: SharedPreferences,
-    val kind: String,
-    private val reportError: (String) -> Unit,
-) {
-    private val prefix = "${kind}_api_"
-    private val slot = "service_$kind"
-    private val legacyKey = prefix + "key"
-
-    var url by mutableStateOf(prefs.getString(prefix + "url", "").orEmpty())
-        private set
-    var model by mutableStateOf(prefs.getString(prefix + "model", null) ?: "gpt-4o-mini")
-        private set
-    var provider by mutableStateOf(
-        prefs.getString(prefix + "provider", null)
-            ?: if (url.isEmpty() || url.contains("/chat/completions")) "openai" else "json"
-    )
-        private set
-    var key by mutableStateOf(GitHubTokenStore.load(context, slot).orEmpty())
-        private set
-
-    init {
-        val legacy = prefs.getString(legacyKey, "").orEmpty()
-        if (legacy.isNotEmpty()) {
-            if (key.isNotEmpty() || saveKey(legacy)) prefs.edit().remove(legacyKey).apply()
-            if (key.isEmpty()) key = legacy
-        }
-    }
-
-    fun updateUrl(value: String) {
-        url = value
-        // Preserve an explicit protocol even when the new URL suggests another one.
-        prefs.edit().putString(prefix + "url", value).putString(prefix + "provider", provider).apply()
-    }
-
-    fun updateModel(value: String) {
-        model = value
-        prefs.edit().putString(prefix + "model", value).apply()
-    }
-
-    fun updateProvider(value: String) {
-        provider = value
-        prefs.edit().putString(prefix + "provider", value).apply()
-    }
-
-    private fun saveKey(value: String): Boolean {
-        val result = if (value.isEmpty()) runCatching { GitHubTokenStore.delete(context, slot) }
-            else GitHubTokenStore.save(context, value, slot)
-        result.exceptionOrNull()?.let { reportError(it.message ?: I18n.t("common.error_unknown")) }
-        return result.isSuccess
-    }
-
-    fun updateKey(value: String) {
-        if (!saveKey(value)) return
-        prefs.edit().remove(legacyKey).apply()
-        key = value
-    }
-}

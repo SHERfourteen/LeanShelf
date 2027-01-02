@@ -5,8 +5,6 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.ViewModelProvider
 import com.zhongbai233.epub.reader.MainActivity
 import com.zhongbai233.epub.reader.RustBridge
@@ -15,8 +13,6 @@ import com.zhongbai233.epub.reader.viewmodel.ReaderViewModel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.ServerSocket
-import java.util.concurrent.atomic.AtomicReference
 
 /** Isolated synthetic inputs only. Never submits a contribution or touches user accounts. */
 internal object PlatformParityRuntimeChecks {
@@ -71,19 +67,6 @@ internal object PlatformParityRuntimeChecks {
    test.runOnMainSync{vm.settings.updateLayout { copy(latinFontFamily = "Monospace") }}
    check(context.getSharedPreferences("reader_settings",0).getString("reader.latin_font_family",null)=="Monospace")
    report.put("latin_font_selection_persisted",true)
-   val server=ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1")).apply{soTimeout=30000}
-   val failure=AtomicReference<Throwable?>(null)
-   val worker=Thread{
-    try{repeat(2){index->server.accept().use{socket->socket.soTimeout=8000;val reader=socket.getInputStream().bufferedReader();val first=reader.readLine();check(first.startsWith("POST /lookup "));var length=0;while(true){val line=reader.readLine();if(line.isEmpty())break;if(line.startsWith("Content-Length:",true))length=line.substringAfter(':').trim().toInt()};val chars=CharArray(length);var at=0;while(at<length){val n=reader.read(chars,at,length-at);check(n>0);at+=n};val body=JSONObject(String(chars));check(body.getString("text")=="synthetic selected text");check(body.getString("kind")=="dictionary")
-     val payload=if(index==0)"{}" else JSONObject().put("text","合成词典释义").toString();val bytes=payload.toByteArray();socket.getOutputStream().write("HTTP/1.1 ${if(index==0)503 else 200} Test\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray()+bytes)
-    }}}catch(e:Throwable){failure.set(e)}finally{server.close()}
-   }.apply{isDaemon=true;start()}
-   test.runOnMainSync{vm.closeBook();activity.setContent{MaterialTheme{NativeServiceDialog("synthetic selected text","http://127.0.0.1:${server.localPort}/lookup","","dictionary",{},"","json")}}}
-   await("Service failure not shown"){nodes().any{it.text?.toString()?.contains("503")==true}}
-   screen("android-service-retry");click(I18n.t("services.retry"))
-   await("Service result not shown"){nodes().any{it.text?.toString()=="合成词典释义"}}
-   worker.join(1000);failure.get()?.let{throw it};check(!worker.isAlive);screen("android-dictionary-result")
-   report.put("native_service_failure_retry_result",true)
    val fixture=File(out,"illustrations.epub");test.context.assets.open("illustrations.epub").use{input->fixture.outputStream().use{input.copyTo(it)}}
    // An unreadable URI must neither abort the batch nor leave a file in the staging area.
    val staging = File(context.cacheDir, "imports")

@@ -62,8 +62,6 @@ internal object ReaderIntroductionRuntimeChecks {
                 vm.settings.updateReadingAppearance(ReadingAppearance(selected = "green"))
                 vm.settings.updateShowImmersiveStatus(false)
                 vm.settings.updateAppearanceLinkage(vm.settings.appearanceLinkage.copy(source = AutomaticAppearanceSource.system))
-                vm.settings.dictionary.updateProvider("json")
-                vm.settings.translation.updateModel("test-model")
                 activity.finish()
             }
             val restarted=start();activity=restarted.first;vm=restarted.second
@@ -91,8 +89,6 @@ internal object ReaderIntroductionRuntimeChecks {
             check(vm.settings.layout == ReadingLayout() && vm.settings.readingAppearance == ReadingAppearance())
             check(!vm.settings.showImmersiveStatus && vm.settings.readerIntroductionSeen && vm.settings.readerLanguage == "zh_cn")
             check(vm.settings.appearanceLinkage.source == AutomaticAppearanceSource.system)
-            check(vm.settings.dictionary.provider == "json" && vm.settings.translation.provider == "openai")
-            check(vm.settings.translation.model == "test-model" && vm.settings.dictionary.model != "test-model")
             await("Reset lost the last book") { vm.currentBook != null && !vm.isLoading }
             report.put("display_reset_survives_restart", true)
             report.put("existing_reader_upgrade_no_repeat",true)

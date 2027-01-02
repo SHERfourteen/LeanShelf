@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -34,8 +33,7 @@ fun TocDrawerContent(
     currentChapter: Int,
     chapterProgress: List<Float> = emptyList(),
     language: String,
-    onSelectChapter: (Int) -> Unit,
-    onClose: () -> Unit
+    onSelectChapter: (Int) -> Unit
 ) {
     // 读取 I18n.version 以确保语言切换时触发重组
     @Suppress("UNUSED_VARIABLE")
@@ -72,9 +70,6 @@ fun TocDrawerContent(
                     scope.launch { listState.animateScrollToItem(currentIndex) }
                 }) {
                     Icon(Icons.Default.MyLocation, I18n.t("toc.locate_current"))
-                }
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, I18n.t("settings.close"))
                 }
             }
         }

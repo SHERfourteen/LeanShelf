@@ -14,6 +14,7 @@ pub mod github_sync;
 pub mod i18n;
 pub mod image_resources;
 pub mod library;
+pub mod markdown;
 pub mod search;
 pub mod sharing;
 pub mod storage;

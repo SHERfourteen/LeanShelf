@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 
 internal class ReaderMenuActions(
     val toc: () -> Unit,
+    val bookmarks: () -> Unit,
     val search: () -> Unit,
     val statistics: () -> Unit,
     val sync: () -> Unit,
@@ -158,6 +159,8 @@ internal fun BoxScope.ReaderToolbars(
             onClosePanel = { controls.moreMenuOpen = false; controls.visible = false },
             moreMenuOpen = controls.moreMenuOpen,
             onMoreMenuChange = { controls.moreMenuOpen = it },
+            bookmarked = annotations.bookmarked(currentChapter),
+            onShowBookmarks = menu.bookmarks,
         )
     }
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),

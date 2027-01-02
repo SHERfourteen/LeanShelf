@@ -62,6 +62,16 @@ use std::sync::{Arc, Mutex};
 static BOOK_CACHE: Lazy<Mutex<LruCache<String, Arc<EpubBook>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(1).unwrap())));
 
+/// EPUB archives start with the ZIP local-file magic; anything else is Markdown.
+fn is_zip_book(path: &str) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).is_ok() && magic == [0x50, 0x4B, 0x03, 0x04]
+}
+
 fn get_book(path: &str) -> std::result::Result<Arc<EpubBook>, String> {
     let mut cache = BOOK_CACHE
         .lock()
@@ -70,14 +80,20 @@ fn get_book(path: &str) -> std::result::Result<Arc<EpubBook>, String> {
         return Ok(book.clone());
     }
 
-    // We need to parse it if not in cache
-    match EpubBook::open_cached(
-        path,
-        &std::path::Path::new(path)
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join(".chapter-index"),
-    ) {
+    // We need to parse it if not in cache. Native Markdown files bypass EPUB.
+    let path_ref = std::path::Path::new(path);
+    let result = if is_zip_book(path) {
+        EpubBook::open_cached(
+            path,
+            &path_ref
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join(".chapter-index"),
+        )
+    } else {
+        reader_core::markdown::open_markdown_book(path_ref)
+    };
+    match result {
         Ok(book) => {
             reader_core::open_operation::check()?;
             let arc_book = Arc::new(book);
@@ -1199,6 +1215,15 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_readEpubMetadata(
         Ok(s) => s.into(),
         Err(_) => return std::ptr::null_mut(),
     };
+    if !is_zip_book(&path) {
+        let Some((title, author)) =
+            reader_core::markdown::read_markdown_metadata(std::path::Path::new(&path))
+        else {
+            return std::ptr::null_mut();
+        };
+        let json = serde_json::json!({ "title": title, "author": author }).to_string();
+        return jni_string_or_null!(env, &json);
+    }
     match reader_core::epub::EpubBook::read_metadata(&path) {
         Some(meta) => match serde_json::to_string(&meta) {
             Ok(json) => {
@@ -1827,12 +1852,20 @@ pub extern "C" fn Java_com_zhongbai233_epub_reader_RustBridge_nativePresentation
             serde_json::from_value(serde_json::json!(policy)).map_err(|e| e.to_string())?;
         let book = get_book(&path)?;
         let chapter = book.chapter(chapter as usize)?;
-        serde_json::to_string(
-            &chapter
-                .native_document
-                .present(policy, enabled != 0, &events),
-        )
-        .map_err(|e| e.to_string())
+        let presented = chapter
+            .native_document
+            .present(policy, enabled != 0, &events);
+        // Markdown books carry their NativeStyle directly on blocks (lists, tables,
+        // quotes, code, inline emphasis) without an HTML presentation layer.
+        let presentation = if presented.styles.is_empty() {
+            reader_core::epub::native::NativePresentation {
+                styles: chapter.blocks.iter().map(|block| block.native_style()).collect(),
+                errors: presented.errors,
+            }
+        } else {
+            presented
+        };
+        serde_json::to_string(&presentation).map_err(|e| e.to_string())
     })();
     match result {
         Ok(v) => jni_string_or_null!(env, v),

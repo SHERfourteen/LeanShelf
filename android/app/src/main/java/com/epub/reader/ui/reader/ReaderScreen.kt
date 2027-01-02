@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -63,7 +65,10 @@ internal fun ReaderScreen(
 ) {
     @Suppress("UNUSED_VARIABLE") val languageRevision = I18n.version
     val bookPath = progress.uri.orEmpty()
-    val (currentChapter, currentBlock, currentCharOffset) = progress.location
+    // Derived reads keep a scroll-only charOffset change from invalidating this whole screen.
+    val currentChapter by remember(progress) { derivedStateOf { progress.location.chapter } }
+    val currentBlock by remember(progress) { derivedStateOf { progress.location.block } }
+    val currentCharOffset by remember(progress) { derivedStateOf { progress.location.charOffset } }
     val navigationPulse = progress.navigationPulse
     var dialog by remember(bookPath, currentChapter) { mutableStateOf<ReaderDialog?>(null) }
     val publication = rememberPublication(bookPath)
@@ -81,15 +86,6 @@ internal fun ReaderScreen(
     val selection = remember(bookPath, focus) { ReaderSelection(focus) }
     val blockLayoutRegistry = selection.blockLayoutRegistry
     val textSelection = selection.textSelection
-    val handleTextTapped: () -> Unit = {
-        if (selection.textSelection != null) selection.clearSelectionUi()
-        else {
-            selection.hideSelectionMenu()
-            if (!shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis())) {
-                controls.toggle()
-            }
-        }
-    }
     if (onSelectionObserved != null) SideEffect {
         onSelectionObserved(blockLayoutRegistry, textSelection, textSelection?.let(selection::getSelectedText).orEmpty())
     }
@@ -124,6 +120,19 @@ internal fun ReaderScreen(
         } else position
         cscPopupCorrection = correction
     }
+    val handleTextTapped: () -> Unit = {
+        when (decideReaderContentTap(
+            selection.textSelection != null,
+            selection.selectionMenuVisible,
+            controls.settingsVisible,
+            cscPopupCorrection != null,
+            shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis()),
+        )) {
+            ReaderTapAction.ClearSelection -> selection.clearSelectionUi()
+            ReaderTapAction.TogglePanel -> controls.toggle()
+            ReaderTapAction.DoNothing -> Unit
+        }
+    }
     val covered = controls.covered(
         hostCovered, selection.selectionMenuVisible || textSelection != null, dialog, cscPopupCorrection != null,
     )
@@ -143,11 +152,25 @@ internal fun ReaderScreen(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val statusBarHeightDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-    val fromRight = settings.tocSide == "right"
-    val sysGestureStartPx = if (fromRight) WindowInsets.systemGestures.getRight(density, layoutDirection)
-        else WindowInsets.systemGestures.getLeft(density, layoutDirection)
+    val tocOnRight = settings.tocSide == "right"
+    val sysGestureLeftPx = WindowInsets.systemGestures.getLeft(density, layoutDirection)
+    val sysGestureRightPx = WindowInsets.systemGestures.getRight(density, layoutDirection)
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
     fun immersiveStatusText() = SimpleDateFormat("HH:mm", I18n.locale).format(Date())
+    var bookmarkSnackText by remember { mutableStateOf<String?>(null) }
+    var contentAtTop by remember { mutableStateOf(true) }
+    val toggleBookmarkAtChapter: () -> Unit = {
+        annotations.toggleBookmark(currentChapter)
+        bookmarkSnackText =
+            if (!annotations.bookmarked(currentChapter)) I18n.t("annotations.bookmark_added")
+            else I18n.t("annotations.bookmark_removed")
+    }
+    LaunchedEffect(bookmarkSnackText) {
+        if (bookmarkSnackText != null) {
+            delay(1200)
+            bookmarkSnackText = null
+        }
+    }
 
     CompositionLocalProvider(LocalTextToolbar provides selection.customTextToolbar) {
         Box(
@@ -175,16 +198,21 @@ internal fun ReaderScreen(
                             }
                         }
                     }
-                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null, sysGestureStartPx) {
+                    .pointerInput(settings.tocSide, covered, selection.selectionMenuVisible, textSelection != null, sysGestureLeftPx, sysGestureRightPx) {
                         if (covered || selection.selectionMenuVisible || textSelection != null) return@pointerInput
-                        val fromRight = settings.tocSide == "right"
-                        val exclusionPx = maxOf(24.dp.toPx(), sysGestureStartPx.toFloat())
                         val openThresholdPx = 48.dp.toPx()
                         val slopPx = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val fromRight = down.position.x > size.width / 2f
+                            val sysGestureStartPx = if (fromRight) sysGestureRightPx else sysGestureLeftPx
+                            val exclusionPx = maxOf(24.dp.toPx(), sysGestureStartPx.toFloat())
                             if (isTocSwipeStartExcluded(down.position.x, size.width.toFloat(), exclusionPx, fromRight)) {
                                 return@awaitEachGesture
+                            }
+                            val openDrawer = when (readerDrawerSideForInwardSwipe(down.position.x, size.width.toFloat(), tocOnRight)) {
+                                ReaderDrawerSide.Toc -> menu.toc
+                                ReaderDrawerSide.Bookmarks -> menu.bookmarks
                             }
                             var gesture = TocSwipeGestureState()
                             while (gesture.tracking && !gesture.triggered) {
@@ -197,9 +225,10 @@ internal fun ReaderScreen(
                                 )
                                 gesture = update.state
                                 if (update.openToc) {
-                                    menu.toc()
+                                    openDrawer()
                                     change.consume()
-                                }                            }
+                                }
+                            }
                             if (gesture.triggered) {
                                 while (true) {
                                     val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -207,6 +236,27 @@ internal fun ReaderScreen(
                                     if (!ch.pressed) break
                                     ch.consume()
                                 }
+                            }
+                        }
+                    }
+                    .pointerInput(covered, contentAtTop, selection.selectionMenuVisible, textSelection != null) {
+                        if (covered || !contentAtTop || selection.selectionMenuVisible || textSelection != null) return@pointerInput
+                        val thresholdPx = 80.dp.toPx()
+                        val slopPx = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            var gesture = ReaderPullGestureState()
+                            while (gesture.tracking && !gesture.triggered) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed || event.changes.count { it.pressed } > 1) break
+                                val delta = change.positionChange()
+                                val update = reduceReaderPullGesture(
+                                    gesture, delta.x, delta.y, contentAtTop, slopPx, thresholdPx,
+                                )
+                                gesture = update.state
+                                if (selection.textSelection != null) break
+                                if (update.triggerBookmark) toggleBookmarkAtChapter()
                             }
                         }
                     }
@@ -225,15 +275,6 @@ internal fun ReaderScreen(
                     )
                 }
 
-                var bookmarkSnackText by remember { mutableStateOf<String?>(null) }
-
-                // Snackbar 显示
-                LaunchedEffect(bookmarkSnackText) {
-                    if (bookmarkSnackText != null) {
-                        delay(1200)
-                        bookmarkSnackText = null
-                    }
-                }
 
                 // 内容层 — 全屏
                 if (chapter == null) {
@@ -252,13 +293,25 @@ internal fun ReaderScreen(
                             Modifier.fillMaxSize()
                                 .padding(
                                     top = if (controls.visible) statusBarHeightDp else 0.dp,
-                                    bottom = if (showImmersiveStatus) 36.dp else 16.dp,
+                                    bottom = 0.dp,
                                 )
-                                .pointerInput(Unit) {
+                                .pointerInput(
+                                    textSelection != null,
+                                    selection.selectionMenuVisible,
+                                    controls.settingsVisible,
+                                    cscPopupCorrection != null,
+                                ) {
                                     detectTapGestures {
-                                        if (!controls.settingsVisible && cscPopupCorrection == null &&
-                                            !shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis())) {
-                                            controls.toggle()
+                                        when (decideReaderContentTap(
+                                            textSelection != null,
+                                            selection.selectionMenuVisible,
+                                            controls.settingsVisible,
+                                            cscPopupCorrection != null,
+                                            shouldSuppressPanelTapAfterOverlayClose(lastOverlayCloseAtMs, android.os.SystemClock.uptimeMillis()),
+                                        )) {
+                                            ReaderTapAction.ClearSelection -> selection.clearSelectionUi()
+                                            ReaderTapAction.TogglePanel -> controls.toggle()
+                                            ReaderTapAction.DoNothing -> Unit
                                         }
                                     }
                                 }
@@ -292,12 +345,8 @@ internal fun ReaderScreen(
                             fontFamily = appearance.fontFamily,
                             onLinkClick = onLinkClick,
                             onTextTapped = handleTextTapped,
-                            onOverscrollDown = {
-                                annotations.toggleBookmark(currentChapter)
-                                bookmarkSnackText =
-                                    if (!annotations.bookmarked(currentChapter)) I18n.t("annotations.bookmark_added")
-                                    else I18n.t("annotations.bookmark_removed")
-                            },
+                            onOverscrollDown = toggleBookmarkAtChapter,
+                            onAtTopChange = { contentAtTop = it },
                             lineSpacing = settings.layout.lineSpacing,
                             paraSpacing = settings.layout.paraSpacing,
                             textIndent = settings.layout.textIndent,
@@ -315,6 +364,7 @@ internal fun ReaderScreen(
                             positionRevision = progress.positionRevision,
                             onPositionChange = progress::update,
                             latinFamily = appearance.latin,
+                            fontWeight = FontWeight(settings.layout.fontWeight),
                         )
 
                         // 书签下拉指示文字
@@ -359,17 +409,43 @@ internal fun ReaderScreen(
                 ),
             )
 
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(36.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to appearance.paper,
+                                0.55f to appearance.paper.copy(alpha = 0.65f),
+                                1f to appearance.paper.copy(alpha = 0f),
+                            ),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to appearance.paper.copy(alpha = 0f),
+                                0.45f to appearance.paper.copy(alpha = 0.82f),
+                                0.78f to appearance.paper,
+                                1f to appearance.paper,
+                            ),
+                        ),
+                    ),
+            )
             if (showImmersiveStatus && !controls.visible && !covered) {
                 ImmersiveStatusBadge(immersiveStatusText(), batteryPercent, appearance.ink,
-                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp),
+                    Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 3.dp),
                     paperColor = appearance.paper,
                 )
                 Text(
                     text = "${(overallProgress * 100).roundToInt()}%",
-                    color = appearance.ink.copy(alpha = 0.58f),
-                    fontSize = 11.sp,
+                    color = appearance.ink.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 8.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 2.dp),
                 )
             }
 

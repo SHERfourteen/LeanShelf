@@ -4,7 +4,7 @@
 
 mod build;
 mod clean;
-mod detect;
+pub(crate) mod detect;
 pub mod split;
 
 use std::path::{Path, PathBuf};

@@ -18,6 +18,8 @@ internal fun ReaderHost(
     book: EpubBook,
     motion: BookPresentation,
     drawerState: DrawerState,
+    activeDrawer: ReaderDrawerSide?,
+    onActiveDrawerChange: (ReaderDrawerSide?) -> Unit,
     syncDialogVisible: Boolean,
     openSync: () -> Unit,
     closeReader: () -> Unit,
@@ -30,8 +32,18 @@ internal fun ReaderHost(
         vm.showStatistics || vm.showSearch || vm.annotations.panelVisible || vm.contribution.visible ||
         vm.showReviewPanel || syncDialogVisible || vm.receivingSharedBooks ||
         vm.errorMessage != null || (vm.showUpdateDialog && vm.updateInfo != null)
+    val tocOnRight = settings.tocSide == "right"
+    val showDrawerOnRight = when (activeDrawer) {
+        ReaderDrawerSide.Toc -> tocOnRight
+        ReaderDrawerSide.Bookmarks -> !tocOnRight
+        null -> tocOnRight
+    }
+    LaunchedEffect(drawerState.isOpen, drawerState.isAnimationRunning) {
+        if (!drawerState.isOpen && !drawerState.isAnimationRunning && activeDrawer != null) onActiveDrawerChange(null)
+    }
+    val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
 
-    CompositionLocalProvider(LocalLayoutDirection provides (if (settings.tocSide == "right") LayoutDirection.Rtl else LayoutDirection.Ltr)) {
+    CompositionLocalProvider(LocalLayoutDirection provides (if (showDrawerOnRight) LayoutDirection.Rtl else LayoutDirection.Ltr)) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
@@ -39,35 +51,49 @@ internal fun ReaderHost(
         drawerContent = {
             ModalDrawerSheet {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                val chapterLengths = remember(book) { chapterLengthsForProgress(book) }
-                // Read only the current chapter (already resident while reading); never iterate the catalogue.
-                val loadedChapter = remember(book, vm.currentChapter) { book.chapters.getOrNull(vm.currentChapter) }
-                val curBlockLengths = remember(loadedChapter) { chapterBlockLengths(loadedChapter) }
-                val loc = vm.progress.location
-                val curFrac = currentChapterFractionFromLengths(
-                    curBlockLengths, chapterLengths.getOrElse(vm.currentChapter) { 0 }, loc.block, loc.charOffset,
-                )
-                val tocProgress = tocChapterFractions(book.chapters.size, vm.currentChapter, curFrac)
-                TocDrawerContent(
-                    toc = book.toc,
-                    currentChapter = vm.currentChapter,
-                    chapterProgress = tocProgress,
-                    language = settings.readerLanguage,
-                    onSelectChapter = { idx ->
-                        vm.goToChapter(idx)
-                        scope.launch { drawerState.close() }
-                    },
-                    onClose = {
-                        scope.launch { drawerState.close() }
-                    },
-                )
+                    when (activeDrawer) {
+                        ReaderDrawerSide.Bookmarks -> BookmarkDrawerContent(
+                            bookmarks = vm.annotations.config?.bookmarks.orEmpty(),
+                            chapters = book.chapterTitles,
+                            currentChapter = vm.currentChapter,
+                            bookmarked = vm.annotations.bookmarked(vm.currentChapter),
+                            onToggleCurrentBookmark = { vm.annotations.toggleBookmark(vm.currentChapter) },
+                            onNavigateToBookmark = { ch, block ->
+                                vm.goToPosition(ch, block, 0, scalarOffset = true)
+                                closeDrawer()
+                            },
+                            onRemoveBookmark = { ch -> vm.annotations.removeBookmark(ch) },
+                        )
+                        else -> {
+                            val chapterLengths = remember(book) { chapterLengthsForProgress(book) }
+                            // Read only the current chapter (already resident while reading); never iterate the catalogue.
+                            val loadedChapter = remember(book, vm.currentChapter) { book.chapters.getOrNull(vm.currentChapter) }
+                            val curBlockLengths = remember(loadedChapter) { chapterBlockLengths(loadedChapter) }
+                            val loc = vm.progress.location
+                            val curFrac = currentChapterFractionFromLengths(
+                                curBlockLengths, chapterLengths.getOrElse(vm.currentChapter) { 0 }, loc.block, loc.charOffset,
+                            )
+                            val tocProgress = tocChapterFractions(book.chapters.size, vm.currentChapter, curFrac)
+                            TocDrawerContent(
+                                toc = book.toc,
+                                currentChapter = vm.currentChapter,
+                                chapterProgress = tocProgress,
+                                language = settings.readerLanguage,
+                                onSelectChapter = { idx ->
+                                    vm.goToChapter(idx)
+                                    closeDrawer()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         },
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val menu = ReaderMenuActions(
-            toc = { scope.launch { drawerState.open() } },
+            toc = { onActiveDrawerChange(ReaderDrawerSide.Toc); scope.launch { drawerState.open() } },
+            bookmarks = { onActiveDrawerChange(ReaderDrawerSide.Bookmarks); scope.launch { drawerState.open() } },
             search = { vm.showSearch = true },
             statistics = { vm.openStatistics(true) },
             sync = { if (vm.github.enabled) vm.github.syncNow() else openSync() },

@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -37,6 +36,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,6 +55,7 @@ import com.zhongbai233.epub.reader.model.BookEntry
 import com.zhongbai233.epub.reader.model.LibraryTaxonomy
 import com.zhongbai233.epub.reader.ui.theme.ReaderGeometry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -143,7 +144,6 @@ fun LibraryScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var showArchive by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
-    var showAdd by remember { mutableStateOf(false) }
     var showSortDisplay by rememberSaveable { mutableStateOf(false) }
     var showTagManager by rememberSaveable { mutableStateOf(false) }
     var showShelfManager by rememberSaveable { mutableStateOf(false) }
@@ -163,7 +163,9 @@ fun LibraryScreen(
     val chooseDisplay: (Boolean) -> Unit = { value -> listMode = value; preferences.edit().putBoolean("list", value).apply() }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val shelfBooks = books.toList()
+    // books 是快照列表；派生快照仅在书库内容变化时更新，避免无关重组（弹窗、封面缓存等）
+    // 重新生成列表而让下面的 ranked/ranks/filtered remember 全部失效重算。
+    val shelfBooks by remember(books) { derivedStateOf { books.toList() } }
     val ranked = remember(shelfBooks, sortKey) {
         when (sortKey) {
             "title" -> shelfBooks.sortedBy { it.title.lowercase() }
@@ -178,9 +180,18 @@ fun LibraryScreen(
         shelfOrder.resolve(ranked.map { it.uri }, sortKey, shelfRevision).withIndex().associate { it.value to it.index }
     }
     val searchTerm = query.trim()
-    val filtered = remember(ranked, ranks, searchTerm, categoryFilter, classification, authorFilter, tagFilter, statusFilter, shelfFilter, shelfMatches, taxonomy) {
+    // 输入框仍即时显示 query；仅对过滤用的关键字做 150ms 短防抖，清空时立即生效。
+    var debouncedSearchTerm by remember { mutableStateOf(searchTerm) }
+    LaunchedEffect(searchTerm) {
+        if (searchTerm.isEmpty()) debouncedSearchTerm = ""
+        else {
+            delay(150)
+            debouncedSearchTerm = searchTerm
+        }
+    }
+    val filtered = remember(ranked, ranks, debouncedSearchTerm, categoryFilter, classification, authorFilter, tagFilter, statusFilter, shelfFilter, shelfMatches, taxonomy) {
         ranked.sortedBy { ranks[it.uri] ?: Int.MAX_VALUE }.filter { entry ->
-            matchesSearch(entry, searchTerm) &&
+            matchesSearch(entry, debouncedSearchTerm) &&
                 classification.matches(entry.id, categoryFilter) &&
                 (authorFilter == null || entry.authors.any { it.id == authorFilter }) &&
                 (tagFilter == null || entry.tags.any { it.id == tagFilter }) &&
@@ -261,20 +272,15 @@ fun LibraryScreen(
                     IconButton(onClick = { onSearchActiveChange(true) }) {
                         Icon(Icons.Default.Search, I18n.t("ui.search_books"))
                     }
-                    Box {
-                        IconButton(onClick = { showAdd = true; showMore = false }) {
-                            Icon(Icons.Default.Add, I18n.t("library.add_books"))
-                        }
-                        DropdownMenu(showAdd, { showAdd = false }) {
-                            DropdownMenuItem(text = { Text(I18n.t("ui.import")) }, onClick = { showAdd = false; onOpenFilePicker() })
-                            DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showAdd = false; onReceiveBooks() })
-                        }
+                    IconButton(onClick = onOpenFilePicker) {
+                        Icon(Icons.Default.Add, I18n.t("ui.import"))
                     }
                     Box {
-                        IconButton(onClick = { showMore = true; showAdd = false }) {
+                        IconButton(onClick = { showMore = true }) {
                             Icon(Icons.Default.MoreHoriz, I18n.t("ui.more"))
                         }
                         DropdownMenu(showMore, { showMore = false }) {
+                            DropdownMenuItem(text = { Text(I18n.t("transfer.receive")) }, onClick = { showMore = false; onReceiveBooks() })
                             DropdownMenuItem(text = { Text(I18n.t("manage.books")) }, enabled = books.isNotEmpty(), onClick = { showMore = false; managing = true; selected = emptyList() })
                             DropdownMenuItem(text = { Text(I18n.t("library.sort_display")) }, onClick = { showMore = false; showSortDisplay = true })
                             DropdownMenuItem(text = { Text(I18n.t("taxonomy.manage_tags")) }, onClick = { showMore = false; showTagManager = true })
@@ -317,7 +323,7 @@ fun LibraryScreen(
         ) {
             LazyVerticalGrid(
                 state = gridState,
-                columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(144.dp),
+                columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(100.dp),
                 contentPadding = PaddingValues(
                     start = ReaderGeometry.PageInset,
                     top = ReaderGeometry.PageInset,
@@ -325,7 +331,7 @@ fun LibraryScreen(
                     bottom = ReaderGeometry.PageInset + padding.calculateBottomPadding(),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(ReaderGeometry.BlockGap),
-                verticalArrangement = Arrangement.spacedBy(if (listMode) 8.dp else ReaderGeometry.SectionGap),
+                verticalArrangement = Arrangement.spacedBy(if (listMode) 8.dp else 14.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) { libraryHeader() }
                 if (managing) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -352,10 +358,6 @@ fun LibraryScreen(
                             TextButton(onClick = { showFilterSheet = true }) {
                                 Text(if (filterSelection.isActive) I18n.t("ui.filter") + " (" + filterSelection.activeCount + ")" else I18n.t("ui.all_books"), maxLines = 1)
                                 Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp))
-                            }
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { showFilterSheet = true }) {
-                                Icon(Icons.Default.FilterList, I18n.t("ui.filter"), Modifier.size(22.dp))
                             }
                         }
                         if (filterSelection.isActive) {
@@ -583,15 +585,14 @@ private fun BookCard(
     onDetails: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
+    val targetWidth = with(density) { (if (listMode) LIST_COVER_WIDTH else GRID_COVER_WIDTH).roundToPx() }
+    val targetHeight = with(density) { (if (listMode) LIST_COVER_HEIGHT else GRID_COVER_HEIGHT).roundToPx() }
     val bitmap by
-        produceState<android.graphics.Bitmap?>(null, coverBytes) {
+        produceState<android.graphics.Bitmap?>(null, coverBytes, targetWidth, targetHeight) {
             value =
                 withContext(Dispatchers.IO) {
-                    coverBytes?.let {
-                        BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply {
-                            inPreferredConfig = Bitmap.Config.RGB_565
-                        })
-                    }
+                    coverBytes?.let { decodeCoverBitmap(it, targetWidth, targetHeight) }
                 }
         }
     val authorLine = remember(entry.authors) { entry.authors.joinToString(", ") { it.name } }
@@ -618,7 +619,7 @@ private fun BookCard(
         }
         return
     }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(2f / 3f)
@@ -708,6 +709,33 @@ private fun BookActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete:
     }
 }
 
+private val GRID_COVER_WIDTH = 140.dp
+private val GRID_COVER_HEIGHT = 210.dp
+private val LIST_COVER_WIDTH = 52.dp
+private val LIST_COVER_HEIGHT = 78.dp
+private val RECENT_COVER_WIDTH = 32.dp
+private val RECENT_COVER_HEIGHT = 44.dp
+
+/** Smallest power-of-two inSampleSize keeping both decoded dimensions >= requested target. */
+internal fun coverSampleSize(srcWidth: Int, srcHeight: Int, reqWidth: Int, reqHeight: Int): Int {
+    if (srcWidth <= 0 || srcHeight <= 0 || reqWidth <= 0 || reqHeight <= 0) return 1
+    var sample = 1
+    while (srcWidth / (sample * 2) >= reqWidth && srcHeight / (sample * 2) >= reqHeight) sample *= 2
+    return sample
+}
+
+private fun decodeCoverBitmap(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val sample = coverSampleSize(bounds.outWidth, bounds.outHeight, reqWidth, reqHeight)
+    return runCatching {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        })
+    }.getOrNull()
+}
+
 private fun statusRank(status: String): Int = when (status) {
     "reading" -> 0
     "unread" -> 1
@@ -736,13 +764,12 @@ private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
 
 @Composable
 private fun RecentBookBar(entry: BookEntry, coverBytes: ByteArray?, onOpen: () -> Unit) {
-    val bitmap by produceState<android.graphics.Bitmap?>(null, coverBytes) {
+    val density = LocalDensity.current
+    val targetWidth = with(density) { RECENT_COVER_WIDTH.roundToPx() }
+    val targetHeight = with(density) { RECENT_COVER_HEIGHT.roundToPx() }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, coverBytes, targetWidth, targetHeight) {
         value = withContext(Dispatchers.IO) {
-            coverBytes?.let {
-                BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                })
-            }
+            coverBytes?.let { decodeCoverBitmap(it, targetWidth, targetHeight) }
         }
     }
     Row(

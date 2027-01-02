@@ -55,6 +55,16 @@ fn file_hash(path: &str) -> Option<String> {
     crate::file_hash(path).ok()
 }
 
+/// ZIP archives (EPUB) begin with the "PK" magic; anything else is Markdown.
+fn has_zip_magic(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).is_ok() && &magic[..2] == b"PK"
+}
+
 enum ImportSource<'a> {
     File(&'a str, Option<&'a crate::epub::EpubBook>),
     Bytes(&'a [u8]),
@@ -221,10 +231,21 @@ impl Library {
         {
             return Err("Book exceeds 1 GiB".into());
         }
-        let book = crate::epub::EpubBook::open_cached(
-            source,
-            &Path::new(root).join(".cache/chapter-index"),
-        )?;
+        let is_markdown = source
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+            })
+            || !has_zip_magic(source);
+        let book = if is_markdown {
+            crate::markdown::open_markdown_book(source)?
+        } else {
+            crate::epub::EpubBook::open_cached(
+                source,
+                &Path::new(root).join(".cache/chapter-index"),
+            )?
+        };
         if book.chapters.is_empty() {
             return Err("EPUB has no readable chapters".into());
         }
@@ -277,7 +298,10 @@ impl Library {
         // import compare actual files, since cached hashes can be stale.
         let existing = path.and_then(|p| self.find_by_path(p)).or_else(|| {
             let hash = match source {
-                ImportSource::File(_, Some(book)) => book.indexed_hash()?.to_owned(),
+                ImportSource::File(path, Some(book)) => match book.indexed_hash() {
+                    Some(hash) => hash.to_owned(),
+                    None => file_hash(path)?,
+                },
                 ImportSource::File(path, None) => file_hash(path)?,
                 ImportSource::Bytes(bytes) => crate::bytes_hash(bytes),
             };
@@ -328,12 +352,14 @@ impl Library {
                     let new_file = !managed.exists();
                     crate::storage::copy_file(Path::new(path), &managed)?;
                     if let Some(book) = parsed {
-                        let hash = crate::file_hash(&managed.to_string_lossy());
-                        if !hash.is_ok_and(|value| Some(value.as_str()) == book.indexed_hash()) {
-                            if new_file {
-                                let _ = std::fs::remove_file(&managed);
+                        if let Some(expected) = book.indexed_hash() {
+                            let hash = crate::file_hash(&managed.to_string_lossy());
+                            if !hash.is_ok_and(|value| value == expected) {
+                                if new_file {
+                                    let _ = std::fs::remove_file(&managed);
+                                }
+                                return Err("Copied EPUB differs from validated source".into());
                             }
-                            return Err("Copied EPUB differs from validated source".into());
                         }
                     }
                 }
@@ -1166,7 +1192,8 @@ mod tests {
         let root = dir.path().to_str().unwrap();
         let mut library = Library::default();
         let source = dir.path().join("selected.epub");
-        std::fs::write(&source, b"not a book").unwrap();
+        // Non-ZIP sources are parsed as Markdown; an empty file is still invalid.
+        std::fs::write(&source, b"").unwrap();
         assert!(library.import_epub(root, &source, None, 0, None).is_err());
         assert!(Library::load_from(root).unwrap().books.is_empty());
         std::fs::write(

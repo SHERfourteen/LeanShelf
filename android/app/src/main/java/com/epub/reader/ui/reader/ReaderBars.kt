@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DarkMode
@@ -48,6 +49,8 @@ internal fun ReaderBottomPanel(
     modifier: Modifier = Modifier,
     moreMenuOpen: Boolean = false,
     onMoreMenuChange: (Boolean) -> Unit = {},
+    bookmarked: Boolean = false,
+    onShowBookmarks: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -71,7 +74,7 @@ internal fun ReaderBottomPanel(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ReaderPanelItem(Modifier.weight(1f), if (readerNight) Icons.Default.LightMode else Icons.Default.DarkMode,
                     I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode")) { onToggleDayNight() }
-                ReaderPanelItem(Modifier.weight(1f), Icons.Default.BookmarkBorder, I18n.t("annotations.bookmarks")) { onClosePanel(); onShowAnnotations() }
+                ReaderPanelItem(Modifier.weight(1f), if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, I18n.t("annotations.bookmarks")) { onClosePanel(); onShowBookmarks() }
                 ReaderPanelItem(Modifier.weight(1f), Icons.Default.Settings, I18n.t("settings.title")) { onClosePanel(); onOpenSettings() }
                 Box(Modifier.weight(1f)) {
                     ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.MoreHoriz, I18n.t("ui.more")) { onMoreMenuChange(true) }
@@ -81,6 +84,7 @@ internal fun ReaderBottomPanel(
                         DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onToggleSearch() })
                         DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onShowStatistics() })
                         DropdownMenuItem(text = { Text(I18n.t("reader.correction"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onOpenCorrection() })
+                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), maxLines = 1) }, onClick = { onMoreMenuChange(false); onClosePanel(); onShowAnnotations() })
                     }
                 }
             }

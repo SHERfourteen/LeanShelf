@@ -72,8 +72,11 @@ internal class ReaderPublication(private val path: String, private val prefs: Sh
     fun styledBook(book: EpubBook, chapter: Int): EpubBook {
         val loader = source
         LaunchedEffect(loader, chapter) {
-            presentations = presentations.filterKeys { it in chapter - 2..chapter + 3 }
-            for (index in listOf(chapter, chapter - 1, chapter + 1, chapter + 2, chapter + 3)) {
+            // Keep a small styling cache window around the current chapter.
+            presentations = presentations.filterKeys { it in chapter - 2..chapter + 2 }
+            // Prefetch only the current chapter and its immediate neighbours (3 JNI calls max).
+            // Chapters without a presentation fall back to their original blocks in NativeChapterList.
+            for (index in listOf(chapter, chapter - 1, chapter + 1)) {
                 if (index !in book.chapters.indices || index in presentations) continue
                 val styles = withContext(Dispatchers.IO) { loader.load(index) }
                 if (source !== loader) return@LaunchedEffect

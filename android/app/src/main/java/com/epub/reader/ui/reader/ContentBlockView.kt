@@ -78,6 +78,7 @@ internal fun ContentBlockView(
     ttsCurrentBlock: Int = -1,
     onCscCorrectionClick: (CscBlockCorrection, androidx.compose.ui.geometry.Offset) -> Unit = { _, _ -> },
     latinFamily: FontFamily? = null,
+    fontWeight: FontWeight = FontWeight.Normal,
 ) {
     val sourceNative = block.nativeStyle()
     if (sourceNative.hidden) return
@@ -92,11 +93,18 @@ internal fun ContentBlockView(
             }
         }
         val lightBackground = bgColor.red + bgColor.green + bgColor.blue > 1.5f
-        val native = remember(sourceNative, lightBackground) {
-            if (lightBackground || sourceNative.inline.none { it.color != null }) sourceNative
-            else sourceNative.copy(inline = sourceNative.inline.map { it.copy(color = null) })
-        }
-        val textColor = if (native.color != null && lightBackground) {
+        val native = remember(sourceNative, bgColor) {
+            if (sourceNative.inline.none { it.color != null }) sourceNative
+            else sourceNative.copy(inline = sourceNative.inline.map { item ->
+                val parsed = item.color?.let { raw -> runCatching { Color(android.graphics.Color.parseColor(raw)) }.getOrNull() }
+                if (parsed == null) item else {
+                    val fg = 0.299f * parsed.red + 0.587f * parsed.green + 0.114f * parsed.blue
+                    val bg = 0.299f * bgColor.red + 0.587f * bgColor.green + 0.114f * bgColor.blue
+                    val readable = if (bg < 0.5f) fg > 0.32f else fg < 0.72f
+                    item.copy(color = if (readable) item.color else null)
+                }
+            })
+        }        val textColor = if (native.color != null && lightBackground) {
             runCatching { Color(android.graphics.Color.parseColor(native.color)) }.getOrDefault(textColor)
         } else textColor
         val fontFamily = when (native.family?.lowercase()) {
@@ -122,6 +130,7 @@ internal fun ContentBlockView(
         }
         if (native.text != null) {
             Text(native.text, fontSize = fontSize.sp, color = textColor, lineHeight = (fontSize * lineSpacing).sp,
+                fontWeight = fontWeight,
                 modifier = Modifier.padding(vertical = (fontSize * paraSpacing).dp))
             return@PublicationInsets
         }
@@ -136,7 +145,7 @@ internal fun ContentBlockView(
                         Text(
                             mixedScriptText(item.text, fontFamily, latinFamily),
                             fontSize = fontSize.sp, lineHeight = (fontSize * lineSpacing).sp,
-                            color = textColor, fontFamily = fontFamily,
+                            color = textColor, fontFamily = fontFamily, fontWeight = fontWeight,
                         )
                     }
                 }
@@ -149,7 +158,7 @@ internal fun ContentBlockView(
                     Text(
                         mixedScriptText(cell.text, fontFamily, latinFamily),
                         color = textColor, fontSize = fontSize.sp, fontFamily = fontFamily,
-                        fontWeight = if (cell.header) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (cell.header) FontWeight.Bold else fontWeight,
                         lineHeight = (fontSize * lineSpacing).sp,
                         textAlign = when (cell.align) {
                             "right" -> TextAlign.Right
@@ -195,13 +204,14 @@ internal fun ContentBlockView(
                     linkColor = linkColor,
                     fontFamily = fontFamily,
                     overrideWeight = if (heading != null) FontWeight.Bold else null,
+                    baseWeight = fontWeight,
                     onLinkClick = onLinkClick, native = native, sourceCharOffset = sourceCharOffset,
                     latinFamily = latinFamily,
-                )
-                val baseStyle = TextStyle(
+                )                val baseStyle = TextStyle(
                     letterSpacing = 0.sp,
                     fontSize = displaySize.sp,
                     fontFamily = fontFamily,
+                    fontWeight = if (heading != null) FontWeight.Bold else fontWeight,
                     textAlign = if (heading != null && native.align == null) TextAlign.Center else nativeAlign,
                     textIndent = if (heading != null) null else TextIndent(
                         firstLine = (native.indentLength?.resolve(fontSize, 0f)

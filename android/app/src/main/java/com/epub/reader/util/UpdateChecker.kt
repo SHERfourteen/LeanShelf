@@ -25,12 +25,12 @@ object UpdateChecker {
         val githubDownloadUrl: String
     )
 
+    data class Outcome(val info: UpdateInfo?, val failed: Boolean)
+
     /**
-     * 检查是否有新版本。
-     * @param currentVersion 当前版本号，如 "1.0.0"
-     * @return UpdateInfo if a new version is available, null otherwise
+     * 检查是否有新版本，区分「已是最新」与「检查失败」。
      */
-    suspend fun checkForUpdate(currentVersion: String): UpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun check(currentVersion: String): Outcome = withContext(Dispatchers.IO) {
         try {
             val conn = URL(API_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
@@ -41,7 +41,8 @@ object UpdateChecker {
 
             if (conn.responseCode != 200) {
                 Log.w(TAG, "GitHub API returned ${conn.responseCode}")
-                return@withContext null
+                conn.disconnect()
+                return@withContext Outcome(null, failed = true)
             }
 
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -52,30 +53,36 @@ object UpdateChecker {
             val releaseName = json.optString("name", "")
 
             if (json.optBoolean("draft") || json.optBoolean("prerelease") || !isNewerRelease(tagName, currentVersion)) {
-                return@withContext null
+                return@withContext Outcome(null, failed = false)
             }
 
             val releasePageUrl = "https://github.com/$OWNER/$REPO/releases/tag/$tagName"
-
-            // 查找 Android APK 资产
-            val assets = json.optJSONArray("assets") ?: return@withContext null
-            val candidates = (0 until assets.length()).map { i ->
+            val assets = json.optJSONArray("assets")
+            val candidates = if (assets == null) emptyList() else (0 until assets.length()).map { i ->
                 val asset = assets.getJSONObject(i)
                 asset.optString("name", "") to asset.optString("browser_download_url", "")
             }
             val githubDownloadUrl = matchingApk(candidates, Build.SUPPORTED_ABIS.toList())
-
             val resolvedGithubUrl = githubDownloadUrl?.takeIf { it.isNotBlank() } ?: releasePageUrl
 
-            UpdateInfo(
-                tagName = tagName,
-                releaseName = releaseName,
-                githubDownloadUrl = resolvedGithubUrl
+            Outcome(
+                UpdateInfo(
+                    tagName = tagName,
+                    releaseName = releaseName,
+                    githubDownloadUrl = resolvedGithubUrl
+                ),
+                failed = false
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to check for updates", e)
-            null
+            Outcome(null, failed = true)
         }
     }
 
+    /**
+     * 检查是否有新版本。
+     * @param currentVersion 当前版本号，如 "1.0.0"
+     * @return UpdateInfo if a new version is available, null otherwise
+     */
+    suspend fun checkForUpdate(currentVersion: String): UpdateInfo? = check(currentVersion).info
 }

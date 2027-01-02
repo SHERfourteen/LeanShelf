@@ -33,6 +33,7 @@ internal fun buildSpanAnnotatedString(
     linkColor: Color,
     fontFamily: FontFamily,
     overrideWeight: FontWeight?,
+    baseWeight: FontWeight = FontWeight.Normal,
     onLinkClick: ((String) -> Unit)? = null,
     native: NativeStyle = NativeStyle(),
     sourceCharOffset: Int = 0
@@ -41,7 +42,7 @@ internal fun buildSpanAnnotatedString(
         for (span in spans) {
             val weight = when (span.style) {
                 InlineStyle.Bold, InlineStyle.BoldItalic -> FontWeight.Bold
-                else -> overrideWeight ?: FontWeight.Normal
+                else -> overrideWeight ?: baseWeight
             }
             val fontStyle = when (span.style) {
                 InlineStyle.Italic, InlineStyle.BoldItalic -> FontStyle.Italic
@@ -94,8 +95,7 @@ internal fun buildSpanAnnotatedString(
         for(item in native.inline) {
             val start=(item.start-sourceCharOffset).coerceIn(0,length);val end=(item.end-sourceCharOffset).coerceIn(0,length);if(end<=start)continue
             val family=when(item.family){"serif"->FontFamily.Serif;"sans-serif"->FontFamily.SansSerif;"monospace"->FontFamily.Monospace;else->null}
-            val ink=if(item.hidden)Color.Transparent else item.color?.let {runCatching {Color(android.graphics.Color.parseColor(it))}.getOrNull()}?:Color.Unspecified
-            addStyle(SpanStyle(fontFeatureSettings=if(item.smallCaps)"'smcp' 1" else "'smcp' 0",fontSize=if(item.hidden)0.01.sp else ((item.size?:1f)*fontSize).sp,color=ink,fontFamily=family,fontWeight=item.bold?.let {if(it)FontWeight.Bold else FontWeight.Normal},fontStyle=item.italic?.let {if(it)FontStyle.Italic else FontStyle.Normal},baselineShift=if(item.baseline!=0f)androidx.compose.ui.text.style.BaselineShift(item.baseline)else null,textDecoration=when{item.underline&&item.strike->androidx.compose.ui.text.style.TextDecoration.combine(listOf(androidx.compose.ui.text.style.TextDecoration.Underline,androidx.compose.ui.text.style.TextDecoration.LineThrough));item.underline->androidx.compose.ui.text.style.TextDecoration.Underline;item.strike->androidx.compose.ui.text.style.TextDecoration.LineThrough;else->null}),start,end)
+            val ink=if(item.hidden)Color.Transparent else item.color?.let {runCatching {Color(android.graphics.Color.parseColor(it))}.getOrNull()}?:textColor            addStyle(SpanStyle(fontFeatureSettings=if(item.smallCaps)"'smcp' 1" else null,fontSize=if(item.hidden)0.01.sp else ((item.size?:1f)*fontSize).sp,color=ink,fontFamily=family,fontWeight=item.bold?.let {if(it)FontWeight.Bold else FontWeight.Normal},fontStyle=item.italic?.let {if(it)FontStyle.Italic else FontStyle.Normal},baselineShift=if(item.baseline!=0f)androidx.compose.ui.text.style.BaselineShift(item.baseline)else null,textDecoration=when{item.underline&&item.strike->androidx.compose.ui.text.style.TextDecoration.combine(listOf(androidx.compose.ui.text.style.TextDecoration.Underline,androidx.compose.ui.text.style.TextDecoration.LineThrough));item.underline->androidx.compose.ui.text.style.TextDecoration.Underline;item.strike->androidx.compose.ui.text.style.TextDecoration.LineThrough;else->null}),start,end)
             item.note?.let {href->val url="reader-note:$href";addLink(LinkAnnotation.Clickable(url,linkInteractionListener=onLinkClick?.let {callback->LinkInteractionListener {callback(url)}}),start,end);addStringAnnotation("URL",url,start,end)}
         }
 

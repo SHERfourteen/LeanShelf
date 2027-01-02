@@ -42,7 +42,13 @@ fun LibrarySettingsScreen(vm: ReaderViewModel, onDismiss: () -> Unit) {
     BackHandler(onBack = back)
     Surface(Modifier.fillMaxSize()) {
         if (page == LibrarySettingsPage.About) {
-            AboutScreen(onNavigateBack = back, onExportLogs = vm::exportFeedbackLogs)
+            AboutScreen(
+                onNavigateBack = back,
+                onExportLogs = vm::exportFeedbackLogs,
+                onCheckUpdate = vm::checkForUpdatesManually,
+                updateChecking = vm.updateChecking,
+                updateMessage = vm.updateCheckMessage,
+            )
         } else {
             Scaffold(topBar = {
                 TopAppBar(

@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.BatteryManager
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -67,7 +69,6 @@ internal fun ImmersiveStatusBadge(
     modifier: Modifier = Modifier,
     paperColor: Color,
 ) {
-    val subtleColor = textColor.copy(alpha = 0.58f)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -75,8 +76,9 @@ internal fun ImmersiveStatusBadge(
     ) {
         Text(
             text = text,
-            color = subtleColor,
-            fontSize = 11.sp,
+            color = textColor.copy(alpha = 0.85f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
         BatteryGlyph(
@@ -124,7 +126,11 @@ private fun BatteryGlyph(
             val label = percent.coerceIn(0, 100).toString()
             val paint = Paint().apply {
                 isAntiAlias = true
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Typeface.create(Typeface.DEFAULT, 800, false)
+                } else {
+                    Typeface.DEFAULT_BOLD
+                }
                 textAlign = Paint.Align.CENTER
             }
             val textSize = batteryLabelTextSize(label.length, w, h) { proposed ->

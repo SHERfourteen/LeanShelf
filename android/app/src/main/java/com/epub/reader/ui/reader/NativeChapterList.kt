@@ -16,7 +16,24 @@ internal class NativeChapterList(
     override val size get() = source.size
     override fun get(index: Int): Chapter = synchronized(styled) { styled.getOrPut(index) {
         val chapter=source[index]
-        val styles=(presentations[index] ?: loadPresentation?.invoke(index))?.styles ?: return@getOrPut chapter
+        val styles=(presentations[index] ?: loadPresentation?.invoke(index))?.styles
+        if (styles.isNullOrEmpty()) {
+            // Books without an HTML presentation layer (native Markdown) already carry
+            // complete NativeStyle metadata from Rust; keep list/table/quote/inline styles.
+            return@getOrPut chapter.copy(blocks=chapter.blocks.mapIndexed { _,block ->
+                val text=when(block) {
+                    is ContentBlock.Paragraph -> block.spans.joinToString(""){it.text}
+                    is ContentBlock.Heading -> block.spans.joinToString(""){it.text}
+                    else -> ""
+                }
+                when(block) {
+                    is ContentBlock.Paragraph -> block.copy(nativeStyle=block.nativeStyle.inUtf16(text))
+                    is ContentBlock.Heading -> block.copy(nativeStyle=block.nativeStyle.inUtf16(text))
+                    is ContentBlock.Image -> block.copy(nativeStyle=block.nativeStyle.inUtf16(""))
+                    else -> block
+                }
+            })
+        }
         chapter.copy(blocks=chapter.blocks.mapIndexed { i,block ->
             val text=when(block) {
                 is ContentBlock.Paragraph -> block.spans.joinToString(""){it.text}

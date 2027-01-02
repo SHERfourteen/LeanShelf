@@ -47,6 +47,7 @@ internal fun ScrollModeContent(
     onLinkClick: (String) -> Unit,
     onTextTapped: () -> Unit,
     onOverscrollDown: () -> Unit = {},
+    onAtTopChange: (Boolean) -> Unit = {},
     lineSpacing: Float = 1.5f,
     paraSpacing: Float = 0.5f,
     textIndent: Int = 2,
@@ -65,7 +66,8 @@ internal fun ScrollModeContent(
     onPositionChange: (Int,Int) -> Unit = { _,_ -> },
     onPageLabel: (String) -> Unit = {},
     onContentPrepared: () -> Unit = {},
- latinFamily: FontFamily? = null,) {
+ latinFamily: FontFamily? = null,
+    fontWeight: FontWeight = FontWeight.Normal,) {
     val highlightsByChapter = remember(highlights) { highlights.groupBy { it.chapter } }
     var initialRestore by remember { mutableStateOf(true) }
     var restoredSource by remember { mutableStateOf<Chapter?>(null) }
@@ -90,10 +92,6 @@ internal fun ScrollModeContent(
         with(scrollDensity) { (configuration.screenWidthDp.dp - hPaddingDp * 2f).toPx() }
     val scrollSpToPx = scrollDensity.fontScale * scrollDensity.density
 
-    // 下拉书签手势: 在列表顶部时检测下拉
-    var pullTotal by remember { mutableFloatStateOf(0f) }
-    var pullTriggered by remember { mutableStateOf(false) }
-    val pullThreshold = with(scrollDensity) { 120.dp.toPx() }
 
     LaunchedEffect(publicationKey(allChapters)) {
         suppressChapterCallback = true
@@ -144,13 +142,10 @@ internal fun ScrollModeContent(
         snapshotFlow {
             val layout = listState.layoutInfo
             val item = layout.visibleItemsInfo.firstOrNull()
-            listOf(item?.offset ?: 0, item?.size ?: 0, layout.viewportEndOffset-layout.viewportStartOffset)
-        }.distinctUntilChanged().collect { (offset, size, height) ->
-            if (size > 0 && height > 0) {
-                val total = kotlin.math.ceil(size.toDouble()/height).toInt().coerceAtLeast(1)
-                val page = ((-offset).coerceAtLeast(0)/height+1).coerceAtMost(total)
-                labelCallback(I18n.tf2("reader.page_info", "$page", "$total"))
-            }
+            ScrollPageMetrics(item?.offset ?: 0, item?.size ?: 0, layout.viewportEndOffset-layout.viewportStartOffset)
+        }.distinctUntilChanged().collect { metrics ->
+            val page = scrollPageFor(metrics.offset, metrics.size, metrics.height) ?: return@collect
+            labelCallback(I18n.tf2("reader.page_info", "${page.page}", "${page.total}"))
         }
     }
     LaunchedEffect(publicationKey(allChapters), initialChapter, positionRevision) {
@@ -159,9 +154,11 @@ internal fun ScrollModeContent(
             .collectLatest { (_,_,userRevision) ->
                 if (suppressChapterCallback || userRevision == reportedScroll) return@collectLatest
                 val targetY=visibleImages.viewport.top+with(scrollDensity){topPaddingDp.toPx()}
-                val located=blockLayoutRegistry?.entries?.filter {it.value.coordinates?.isAttached==true}
-                    ?.sortedBy {it.value.coordinates!!.positionInRoot().y}
-                val block=located?.lastOrNull {it.value.coordinates!!.positionInRoot().y<=targetY} ?: located?.firstOrNull()
+                val block=blockLayoutRegistry?.let { registry ->
+                    selectScrollAnchorEntry(registry.entries, targetY) { info ->
+                        info.coordinates?.takeIf { it.isAttached }?.positionInRoot()?.y
+                    }
+                }
                 if(block!=null) {
                     val info=block.value
                     val y=(targetY-info.coordinates!!.positionInRoot().y).coerceAtLeast(0f)
@@ -172,6 +169,13 @@ internal fun ScrollModeContent(
             }
     }
 
+    val atTopCallback by rememberUpdatedState(onAtTopChange)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset <= with(scrollDensity) { 48.dp.toPx() }
+        }.distinctUntilChanged().collect { atTopCallback(it) }
+    }
     val nestedScrollConnection = remember {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(
@@ -179,36 +183,7 @@ internal fun ScrollModeContent(
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): Offset {
                 if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) userScrollRevision++
-                // 向上滚回时重置
-                if (available.y < 0 && pullTotal > 0) {
-                    pullTotal = (pullTotal + available.y).coerceAtLeast(0f)
-                    return Offset(0f, available.y)
-                }
                 return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): Offset {
-                if (available.y > 0 && !pullTriggered) {
-                    pullTotal += available.y
-                    if (pullTotal > pullThreshold) {
-                        pullTriggered = true
-                        onOverscrollDown()
-                    }
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPostFling(
-                consumed: androidx.compose.ui.unit.Velocity,
-                available: androidx.compose.ui.unit.Velocity,
-            ): androidx.compose.ui.unit.Velocity {
-                pullTotal = 0f
-                pullTriggered = false
-                return super.onPostFling(consumed, available)
             }
         }
     }
@@ -261,7 +236,7 @@ internal fun ScrollModeContent(
                 }
                 chapterItem.blocks.forEachIndexed { blockIndex, block ->
                     chapterItem.images.filter { it.block == blockIndex && !it.after }.forEach { image ->
-                        ContentBlockView(chapterIndex = chapterIndex, blockIndex = null, block = image.content(), fontSize = fontSize, textColor = textColor, linkColor = linkColor, bgColor = bgColor, fontFamily = fontFamily, onLinkClick = onLinkClick, onTextTapped = onTextTapped, latinFamily=latinFamily)
+                        ContentBlockView(chapterIndex = chapterIndex, blockIndex = null, block = image.content(), fontSize = fontSize, textColor = textColor, linkColor = linkColor, bgColor = bgColor, fontFamily = fontFamily, onLinkClick = onLinkClick, onTextTapped = onTextTapped, latinFamily=latinFamily, fontWeight = fontWeight)
                     }
                     ContentBlockView(
                         chapterIndex = chapterIndex,
@@ -291,9 +266,9 @@ internal fun ScrollModeContent(
                         ttsCurrentBlock =
                             if (chapterIndex == initialChapter) ttsCurrentBlock else -1,
                         onCscCorrectionClick = onCscCorrectionClick,
-                     latinFamily=latinFamily,)
+                     latinFamily=latinFamily, fontWeight = fontWeight,)
                     chapterItem.images.filter { it.block == blockIndex && it.after }.forEach { image ->
-                        ContentBlockView(chapterIndex = chapterIndex, blockIndex = null, block = image.content(), fontSize = fontSize, textColor = textColor, linkColor = linkColor, bgColor = bgColor, fontFamily = fontFamily, onLinkClick = onLinkClick, onTextTapped = onTextTapped, latinFamily=latinFamily)
+                        ContentBlockView(chapterIndex = chapterIndex, blockIndex = null, block = image.content(), fontSize = fontSize, textColor = textColor, linkColor = linkColor, bgColor = bgColor, fontFamily = fontFamily, onLinkClick = onLinkClick, onTextTapped = onTextTapped, latinFamily=latinFamily, fontWeight = fontWeight)
                     }
                 }
                 Spacer(Modifier.height(64.dp))
@@ -302,3 +277,45 @@ internal fun ScrollModeContent(
     }
     }
 }
+
+private data class ScrollPageMetrics(val offset: Int, val size: Int, val height: Int)
+
+/** 1-based page inside the first visible chapter item and that item's page count. */
+internal data class ScrollPage(val page: Int, val total: Int)
+
+internal fun scrollPageFor(offset: Int, size: Int, height: Int): ScrollPage? {
+    if (size <= 0 || height <= 0) return null
+    val total = kotlin.math.ceil(size.toDouble() / height).toInt().coerceAtLeast(1)
+    val page = ((-offset).coerceAtLeast(0) / height + 1).coerceAtMost(total)
+    return ScrollPage(page, total)
+}
+
+/**
+ * Picks the block anchoring the viewport top at [targetY] without allocating or sorting:
+ * the last attached block (in registry iteration order) whose top is at or above
+ * [targetY], or the topmost attached block when every block starts below it. [topY]
+ * returns a block's top in root coordinates, or null when it is not attached.
+ */
+internal inline fun <T> selectScrollAnchorEntry(
+    entries: Iterable<Map.Entry<Int, T>>,
+    targetY: Float,
+    topY: (T) -> Float?,
+): Map.Entry<Int, T>? {
+    var anchor: Map.Entry<Int, T>? = null
+    var anchorY = Float.NEGATIVE_INFINITY
+    var top: Map.Entry<Int, T>? = null
+    var topYValue = Float.POSITIVE_INFINITY
+    for (entry in entries) {
+        val y = topY(entry.value) ?: continue
+        if (y <= targetY && (anchor == null || y >= anchorY)) {
+            anchor = entry
+            anchorY = y
+        }
+        if (top == null || y < topYValue) {
+            top = entry
+            topYValue = y
+        }
+    }
+    return anchor ?: top
+}
+

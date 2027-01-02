@@ -75,6 +75,29 @@ class TocSwipeLogicTest {
         assertFalse(swipe(false, 60f to 0f, canOpen = false).openToc)
     }
 
+    @Test fun inwardSwipeFromEitherHalfOpensTheOppositeDrawers() {
+        assertEquals(ReaderDrawerSide.Toc, readerDrawerSideForInwardSwipe(100f, 400f, tocOnRight = false))
+        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerSideForInwardSwipe(300f, 400f, tocOnRight = false))
+        assertEquals(ReaderDrawerSide.Bookmarks, readerDrawerSideForInwardSwipe(100f, 400f, tocOnRight = true))
+        assertEquals(ReaderDrawerSide.Toc, readerDrawerSideForInwardSwipe(300f, 400f, tocOnRight = true))
+    }
+
+    @Test fun downwardPullAtTopTriggersOnceAndVerticalScrollCancelStopsIt() {
+        var state = ReaderPullGestureState()
+        var triggers = 0
+        for (step in listOf(20f, 30f, 35f, 40f)) {
+            val u = reduceReaderPullGesture(state, 0f, step, true, slop, 80f)
+            state = u.state
+            if (u.triggerBookmark) triggers++
+        }
+        assertEquals(1, triggers)
+        assertFalse(reduceReaderPullGesture(ReaderPullGestureState(), 0f, 10f, atTop = false, slop, 80f).triggerBookmark)
+        val upward = reduceReaderPullGesture(ReaderPullGestureState(), 0f, -15f, true, slop, 80f)
+        assertFalse(upward.state.tracking)
+        val horizontal = reduceReaderPullGesture(ReaderPullGestureState(), 30f, 10f, true, slop, 80f)
+        assertFalse(horizontal.state.tracking)
+    }
+
     @Test fun triggeredGestureOnlyFiresOnceAndDoesNotRetrigger() {
         var state = TocSwipeGestureState()
         var openCount = 0

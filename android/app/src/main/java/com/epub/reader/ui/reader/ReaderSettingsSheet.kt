@@ -31,15 +31,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhongbai233.epub.reader.i18n.I18n
-import com.zhongbai233.epub.reader.ui.theme.ReaderGeometry
 import com.zhongbai233.epub.reader.util.FontItem
-import com.zhongbai233.epub.reader.viewmodel.LookupService
 import com.zhongbai233.epub.reader.viewmodel.ReaderCorrections
 import com.zhongbai233.epub.reader.viewmodel.ReaderSettings
 import java.io.File
@@ -58,6 +55,15 @@ internal fun ReaderSettingsSheet(
     var fontPicker by remember { mutableStateOf(false) }
     var latinPicker by remember { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    var fontDiscoveryRequested by remember { mutableStateOf(false) }
+    // 字体列表延迟到选择器首次打开时发现，避免启动期扫描系统字体；已有列表不重复扫描。
+    LaunchedEffect(fontPicker, latinPicker) {
+        if ((fontPicker || latinPicker) && !fontDiscoveryRequested && settings.systemFonts.isEmpty()) {
+            fontDiscoveryRequested = true
+            settings.discoverFonts(coroutineScope)
+        }
+    }
     val readingScroll = rememberScrollState()
     val moreScroll = rememberScrollState()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -76,15 +82,10 @@ internal fun ReaderSettingsSheet(
                     MoreSettings(settings, publication) { confirmReset = true }
                 } else {
                     SettingsGroup("") {
-                        AppearanceLinkageSettings(
-                            settings.appearanceLinkage, settings.systemAppearanceDark, settings.ambientAppearanceDark,
-                            settings.ambientSensorAvailable, settings::updateAppearanceLinkage,
-                        )
-                    }
-                    SettingsGroup("") {
                         ReadingAppearanceSettings(
                             settings.readingAppearance, settings.readingDark,
                             layout.fontSize, appearance.fontFamily, settings::updateReadingAppearance,
+                            fontWeight = FontWeight(layout.fontWeight),
                         )
                     }
                     SettingsGroup(I18n.t("settings.font_group")) {
@@ -108,28 +109,14 @@ internal fun ReaderSettingsSheet(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         FontChoice(I18n.t("settings.chinese_font"), layout.fontFamily, manualTypography) { fontPicker = true }
                         FontChoice(I18n.t("settings.english_font"), layout.latinFontFamily, true) { latinPicker = true }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(I18n.t("settings.font_weight"))
+                        val weightValues = listOf(300, 400, 500, 600, 800)
+                        SettingChoices(
+                            listOf("light", "regular", "medium", "semibold", "bold").map { I18n.t("settings.font_weight_$it") },
+                            weightValues.indexOf(layout.fontWeight).coerceAtLeast(0),
+                        ) { settings.updateLayout { copy(fontWeight = weightValues[it]) } }
                         if (!manualTypography) Text(I18n.t("settings.publisher_locked"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    SettingsGroup(I18n.t("settings.layout_style")) {
-                        val policies = listOf("none", "mixed", "publisher")
-                        SettingChoices(
-                            listOf(I18n.t("settings.layout_native"), I18n.t("settings.layout_mixed"), I18n.t("settings.layout_classic")),
-                            policies.indexOf(cssPolicy),
-                        ) { publication.updateCss(policies[it]) }
-                        val description = when (cssPolicy) {
-                            "none" -> I18n.t("settings.layout_native_desc")
-                            "publisher" -> I18n.t("settings.layout_classic_desc_short")
-                            else -> I18n.t("settings.layout_mixed_desc_short")
-                        }
-                        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    SettingsGroup(I18n.t("toc.title")) {
-                        Text(I18n.t("settings.toc_side_title"))
-                        SettingChoices(
-                            listOf(I18n.t("settings.toc_side_left"), I18n.t("settings.toc_side_right")),
-                            if (settings.tocSide == "right") 1 else 0,
-                        ) { settings.updateTocSide(if (it == 1) "right" else "left") }
-                        Text(I18n.t("settings.toc_side_desc"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     SettingsGroup(I18n.t("settings.layout_group")) {
                         SettingValueSlider(I18n.t("settings.line_spacing"), layout.lineSpacing, 1f..3f, manualTypography) {
@@ -197,6 +184,35 @@ private fun FontChoice(label: String, name: String, enabled: Boolean, choose: ()
 
 @Composable
 private fun MoreSettings(settings: ReaderSettings, publication: ReaderPublication, reset: () -> Unit) {
+    val cssPolicy = publication.css
+                    SettingsGroup("") {
+                        AppearanceLinkageSettings(
+                            settings.appearanceLinkage, settings.systemAppearanceDark, settings.ambientAppearanceDark,
+                            settings.ambientSensorAvailable, settings::updateAppearanceLinkage,
+                        )
+                    }
+                    SettingsGroup(I18n.t("settings.layout_style")) {
+                        val policies = listOf("none", "mixed", "publisher")
+                        SettingChoices(
+                            listOf(I18n.t("settings.layout_native"), I18n.t("settings.layout_mixed"), I18n.t("settings.layout_classic")),
+                            policies.indexOf(cssPolicy),
+                        ) { publication.updateCss(policies[it]) }
+                        val description = when (cssPolicy) {
+                            "none" -> I18n.t("settings.layout_native_desc")
+                            "publisher" -> I18n.t("settings.layout_classic_desc_short")
+                            else -> I18n.t("settings.layout_mixed_desc_short")
+                        }
+                        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    SettingsGroup(I18n.t("toc.title")) {
+                        Text(I18n.t("settings.toc_side_title"))
+                        SettingChoices(
+                            listOf(I18n.t("settings.toc_side_left"), I18n.t("settings.toc_side_right")),
+                            if (settings.tocSide == "right") 1 else 0,
+                        ) { settings.updateTocSide(if (it == 1) "right" else "left") }
+                        Text(I18n.t("settings.toc_side_desc"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+    HorizontalDivider()
     Text(I18n.t("settings.language"))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         I18n.availableLanguages.forEach { (code, label) ->
@@ -216,15 +232,6 @@ private fun MoreSettings(settings: ReaderSettings, publication: ReaderPublicatio
         Switch(checked = settings.showImmersiveStatus, onCheckedChange = settings::updateShowImmersiveStatus)
     }
     HorizontalDivider()
-    Text(I18n.t("services.title"), style = MaterialTheme.typography.titleMedium)
-    Text(I18n.t("services.notice"), style = MaterialTheme.typography.bodySmall)
-    var showProtocol by remember { mutableStateOf(false) }
-    TextButton(onClick = { showProtocol = !showProtocol }) { Text(I18n.t("services.json")) }
-    if (showProtocol) Text(I18n.t("services.protocol"), style = MaterialTheme.typography.bodySmall)
-    LookupFields(settings.translation, I18n.t("settings.translate_section"),
-        I18n.t("settings.translate_api_url"), I18n.t("settings.translate_api_key"))
-    LookupFields(settings.dictionary, I18n.t("settings.dictionary_section"),
-        I18n.t("settings.dictionary_api_url"), I18n.t("settings.dictionary_api_key"))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(I18n.t("settings.book_scripts"), modifier = Modifier.weight(1f))
         Switch(checked = publication.scripts, onCheckedChange = publication::updateScripts)
@@ -233,40 +240,6 @@ private fun MoreSettings(settings: ReaderSettings, publication: ReaderPublicatio
     TextButton(onClick = reset, modifier = Modifier.fillMaxWidth()) { Text(I18n.t("settings.reset_display")) }
     Text(I18n.t("settings.reset_display_scope"), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun LookupFields(service: LookupService, title: String, urlLabel: String, keyLabel: String) {
-    var reveal by remember { mutableStateOf(false) }
-    Text(title, style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = service.provider == "openai", onClick = { service.updateProvider("openai") },
-            label = { Text(I18n.t("services.openai")) })
-        FilterChip(selected = service.provider == "json", onClick = { service.updateProvider("json") },
-            label = { Text(I18n.t("services.json")) })
-    }
-    if (service.provider == "openai") {
-        OutlinedTextField(
-            value = service.model, onValueChange = service::updateModel, label = { Text(I18n.t("services.model")) },
-            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = ReaderGeometry.Shape,
-        )
-        Text(I18n.t("services.openai_hint"), style = MaterialTheme.typography.bodySmall)
-    }
-    OutlinedTextField(
-        value = service.url, onValueChange = service::updateUrl, label = { Text(urlLabel) },
-        singleLine = true, modifier = Modifier.fillMaxWidth(), shape = ReaderGeometry.Shape,
-    )
-    OutlinedTextField(
-        value = service.key, onValueChange = service::updateKey, label = { Text(keyLabel) },
-        singleLine = true, modifier = Modifier.fillMaxWidth(), shape = ReaderGeometry.Shape,
-        visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = {
-            IconButton(onClick = { reveal = !reveal }) {
-                Icon(if (reveal) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
-            }
-        },
-        placeholder = { Text("sk-...") },
-    )
 }
 
 @Composable

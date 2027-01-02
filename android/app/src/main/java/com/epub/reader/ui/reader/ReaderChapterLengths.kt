@@ -6,19 +6,27 @@ import com.zhongbai233.epub.reader.model.EpubBook
 import com.zhongbai233.epub.reader.model.LazyChapterList
 import com.zhongbai233.epub.reader.model.readerSourceText
 
-/** Chapter char lengths for whole-book progress without decoding lazy chapters. */
+/**
+ * Chapter char lengths for whole-book progress without decoding lazy chapters.
+ * Returns a [PrefixSummedLengths] so [overallProgressFraction] can query prefix
+ * sums in O(1) per recomposition.
+ */
 internal fun chapterLengthsForProgress(book: EpubBook): List<Int> {
     val chapters = book.chapters
-    if (book.chapterCharLengths.size == chapters.size) return book.chapterCharLengths
+    if (book.chapterCharLengths.size == chapters.size) return PrefixSummedLengths(book.chapterCharLengths)
     if (chapters !is LazyChapterList) {
-        return chapters.map { ch -> ch.blocks.sumOf { readerSourceText(it).length } }
+        return PrefixSummedLengths(chapters.map { ch -> ch.blocks.sumOf { readerSourceText(it).length } })
     }
-    return List(chapters.size) { 0 }
+    return PrefixSummedLengths(List(chapters.size) { 0 })
 }
 
-/** Block lengths of the already-loaded, on-screen chapter only. */
+/**
+ * Block lengths of the already-loaded, on-screen chapter only.
+ * Returns a [PrefixSummedLengths] carrying a lazily built prefix sum so
+ * [chapterProgressOffset] / [currentChapterFractionFromLengths] are O(1).
+ */
 internal fun chapterBlockLengths(chapter: Chapter?): List<Int> =
-    chapter?.blocks?.map { readerSourceText(it).length }.orEmpty()
+    PrefixSummedLengths(chapter?.blocks?.map { readerSourceText(it).length }.orEmpty())
 
 /** Offset in UTF-16 chars within the current chapter, clamped to metadata chapter length. */
 internal fun chapterProgressOffset(

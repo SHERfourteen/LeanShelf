@@ -19,13 +19,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.zhongbai233.epub.reader.i18n.I18n
 import com.zhongbai233.epub.reader.model.NativeNote
-import com.zhongbai233.epub.reader.viewmodel.LookupService
 import com.zhongbai233.epub.reader.viewmodel.ReaderAnnotations
 import com.zhongbai233.epub.reader.viewmodel.ReaderSettings
 
 /** A dialog owns its text after the native selection and handles are cleared. */
 internal sealed interface ReaderDialog {
-    data class Lookup(val service: LookupService, val text: String) : ReaderDialog
     data class Correction(val text: String) : ReaderDialog
     data class Note(val range: TextSelectionState, val text: String) : ReaderDialog
     data class Footnote(val note: NativeNote) : ReaderDialog
@@ -111,26 +109,19 @@ internal fun ReaderSelection.Overlay(
                     else copy?.invoke()
                     clearSelectionUi()
                 }
-                SelectionAction.DICTIONARY, SelectionAction.TRANSLATE, SelectionAction.CORRECT -> {
+                SelectionAction.CORRECT -> {
                     // Never consult unrelated clipboard contents for native selections.
                     val selected = when {
                         range != null -> getSelectedText(range)
                         copy != null -> { copy(); clipboard.getText()?.text.orEmpty() }
                         else -> ""
                     }
-                    if (selected.isNotBlank()) {
-                        val next = when (choice) {
-                            SelectionAction.DICTIONARY -> ReaderDialog.Lookup(settings.dictionary, selected)
-                            SelectionAction.TRANSLATE -> ReaderDialog.Lookup(settings.translation, selected)
-                            else -> ReaderDialog.Correction(selected)
-                        }
-                        showDialog(next)
-                    }
+                    if (selected.isNotBlank()) showDialog(ReaderDialog.Correction(selected))
                     clearSelectionUi()
                 }
             }
         },
-        onDismiss = ::hideSelectionMenu,
+        onDismiss = ::clearSelectionUi,
     )
     val dismiss = { showDialog(null) }
     when (dialog) {
@@ -150,8 +141,5 @@ internal fun ReaderSelection.Overlay(
             onDismiss = dismiss,
         )
         is ReaderDialog.Correction -> CorrectionDialog(selectedText = dialog.text, onDismiss = dismiss)
-        is ReaderDialog.Lookup -> with(dialog.service) {
-            NativeServiceDialog(dialog.text, url, key, kind, dismiss, model, provider)
-        }
     }
 }

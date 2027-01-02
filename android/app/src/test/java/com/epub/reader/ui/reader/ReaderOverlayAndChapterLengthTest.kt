@@ -6,6 +6,7 @@ import com.zhongbai233.epub.reader.model.ContentBlock
 import com.zhongbai233.epub.reader.model.EpubBook
 import com.zhongbai233.epub.reader.model.LazyChapterList
 import com.zhongbai233.epub.reader.model.TextSpan
+import com.zhongbai233.epub.reader.viewmodel.ReadingLayout
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -60,6 +61,15 @@ class ReaderOverlayAndChapterLengthTest {
         assertEquals(300, chapterProgressOffset(emptyList(), 300, 5, 500))
         assertEquals(0.4f, currentChapterFractionFromLengths(listOf(100, 200), 250, 1, 0), 0.0001f)
         assertEquals(0f, currentChapterFractionFromLengths(listOf(100, 200), 0, 1, 0), 0f)
+    }
+
+    @Test fun readingLayoutNormalizesFontWeightToSupportedSteps() {
+        assertEquals(400, ReadingLayout().fontWeight)
+        assertEquals(300, ReadingLayout(fontWeight = 100).normalized().fontWeight)
+        assertEquals(800, ReadingLayout(fontWeight = 900).normalized().fontWeight)
+        assertEquals(800, ReadingLayout(fontWeight = 700).normalized().fontWeight)
+        assertEquals(500, ReadingLayout(fontWeight = 460).normalized().fontWeight)
+        assertEquals(600, ReadingLayout(fontWeight = 600).normalized().fontWeight)
     }
 
     @Test fun shouldKeepReaderControlsVisibleTruthTable() {

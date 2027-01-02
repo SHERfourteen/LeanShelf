@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,12 +63,12 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingAppearanceSettings(value: ReadingAppearance, activeDark: Boolean, fontSize: Float, fontFamily: FontFamily, onChange: (ReadingAppearance) -> Unit) {
+internal fun ReadingAppearanceSettings(value: ReadingAppearance, activeDark: Boolean, fontSize: Float, fontFamily: FontFamily, onChange: (ReadingAppearance) -> Unit, fontWeight: FontWeight = FontWeight.Normal) {
     var editing by remember { mutableStateOf<ReadingStyle?>(null) }
     val context = LocalContext.current
     remember(context) { ReaderAppearanceImages.configure(context) }
     Text(I18n.t("appearance.styles"), style = MaterialTheme.typography.labelLarge)
-    ReadingAppearanceSample(value.style.variant(activeDark), fontSize, fontFamily)
+    ReadingAppearanceSample(value.style.variant(activeDark), fontSize, fontFamily, fontWeight = fontWeight)
     val minimumCardWidth = (86 * LocalDensity.current.fontScale).dp
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3) {
         value.choices.forEach { style ->
@@ -87,19 +88,19 @@ internal fun ReadingAppearanceSettings(value: ReadingAppearance, activeDark: Boo
         }
     }
     TextButton(onClick = { editing = value.style }, modifier = Modifier.fillMaxWidth()) { Text(I18n.t("appearance.adjust")) }
-    editing?.let { target -> ReadingStyleEditor(target, activeDark, fontSize, fontFamily, onDismiss = { editing = null }) { draft ->
+    editing?.let { target -> ReadingStyleEditor(target, activeDark, fontSize, fontFamily, onDismiss = { editing = null }, fontWeight = fontWeight, onSave = { draft ->
         val saved = value.saved(draft)
         onChange(saved)
         // Only owned files with no remaining reference in any theme may be removed.
         (value.imageReferences - saved.imageReferences).forEach { ReaderAppearanceImages.remove(it) }
         editing = null
-    } }
+    }) }
 
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingStyleEditor(initial: ReadingStyle, initiallyDark: Boolean, fontSize: Float, fontFamily: FontFamily, onDismiss: () -> Unit, onSave: (ReadingStyle) -> Unit) {
+internal fun ReadingStyleEditor(initial: ReadingStyle, initiallyDark: Boolean, fontSize: Float, fontFamily: FontFamily, onDismiss: () -> Unit, onSave: (ReadingStyle) -> Unit, fontWeight: FontWeight = FontWeight.Normal) {
     var draft by remember { mutableStateOf(initial) }
     var dark by remember { mutableStateOf(initiallyDark) }
     val variant = draft.variant(dark)
@@ -165,7 +166,7 @@ internal fun ReadingStyleEditor(initial: ReadingStyle, initiallyDark: Boolean, f
                             FilterChip(selected = dark == side, onClick = { dark = side; token++; copied = false }, label = { Text(I18n.t(if(side) "appearance.edit_dark" else "appearance.edit_light")) }, modifier = Modifier.weight(1f))
                         }
                     }
-                    ReadingAppearanceSample(variant, fontSize, fontFamily, dark)
+                    ReadingAppearanceSample(variant, fontSize, fontFamily, dark, fontWeight)
                     OutlinedTextField(value = paperHex, onValueChange = { text -> paperHex = text.take(6).uppercase(); if(valid(paperHex)) draft = draft.replacing(dark, variant.copy(paper = (0xFF000000L or paperHex.toLong(16)).toInt())) }, label = { Text(I18n.t("settings.background_color")) }, prefix = { Text("#") }, trailingIcon = { AppearanceColorButton(variant.paper, I18n.t("settings.background_color")) { pickingInk = false } }, singleLine = true, isError = !valid(paperHex), modifier = Modifier.fillMaxWidth())
                     AppearanceColorSwatches(ReaderColorPalette.paper, variant.paper) { color ->
                         paperHex = "%06X".format(color and 0xFFFFFF); draft = draft.replacing(dark, draft.variant(dark).copy(paper = color))
@@ -219,14 +220,14 @@ internal fun ReadingStyleEditor(initial: ReadingStyle, initiallyDark: Boolean, f
 }
 
 @Composable
-internal fun ReadingAppearanceSample(variant: ReadingAppearanceVariant, fontSize: Float, fontFamily: FontFamily, editingDark: Boolean? = null) {
+internal fun ReadingAppearanceSample(variant: ReadingAppearanceVariant, fontSize: Float, fontFamily: FontFamily, editingDark: Boolean? = null, fontWeight: FontWeight = FontWeight.Normal) {
     val paper = if (editingDark != null) Color(variant.paper) else com.zhongbai233.epub.reader.ui.theme.appearanceColor(Color(variant.paper), "theme sample paper")
     val ink = if (editingDark != null) Color(variant.ink) else com.zhongbai233.epub.reader.ui.theme.appearanceColor(Color(variant.ink), "theme sample ink")
     Box(Modifier.fillMaxWidth().background(paper).clip(RoundedCornerShape(4.dp))) {
         if(variant.image != null) AsyncImage(model = variant.image, contentDescription = null, contentScale = ContentScale.Crop, alpha = variant.strength, modifier = Modifier.matchParentSize())
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if(editingDark != null) Text(I18n.t("appearance.preview") + " · " + I18n.t(if(editingDark) "appearance.mode_dark" else "appearance.mode_light"), style = MaterialTheme.typography.labelSmall, color = Color(variant.ink))
-            Text(I18n.t("appearance.sample"), fontSize = fontSize.sp, lineHeight = (fontSize * 1.65f).sp, fontFamily = fontFamily, color = ink)
+            Text(I18n.t("appearance.sample"), fontSize = fontSize.sp, lineHeight = (fontSize * 1.65f).sp, fontFamily = fontFamily, fontWeight = fontWeight, color = ink)
         }
     }
 }
