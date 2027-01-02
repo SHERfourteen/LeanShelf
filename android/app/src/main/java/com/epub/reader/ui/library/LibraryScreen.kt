@@ -23,9 +23,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
@@ -271,6 +268,9 @@ fun LibraryScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                     }
+                    IconButton(onClick = { onSearchActiveChange(true) }) {
+                        Icon(Icons.Default.Search, I18n.t("ui.search_books"))
+                    }
                     IconButton(onClick = onOpenFilePicker) {
                         Icon(Icons.Default.Add, I18n.t("ui.import"))
                     }
@@ -286,6 +286,7 @@ fun LibraryScreen(
                             DropdownMenuItem(text = { Text(I18n.t("shelf.manage")) }, onClick = { showMore = false; showShelfManager = true })
                             DropdownMenuItem(text = { Text(I18n.t("sync.multiplatform")) }, onClick = { showMore = false; onOpenSync() })
                             DropdownMenuItem(text = { Text(I18n.t("stats.title")) }, onClick = { showMore = false; onOpenStatistics() })
+                            DropdownMenuItem(text = { Text(I18n.t("settings.title")) }, onClick = { showMore = false; onOpenSettings() })
                         }
                     }
                 }
@@ -296,7 +297,6 @@ fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
-        Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -312,7 +312,7 @@ fun LibraryScreen(
                     }
                 }
             },
-            // Floating bottom action bar is overlaid; content reserves room below the last row.
+            // The shelf has no floating bottom bar; content keeps normal page margins.
             modifier = Modifier.fillMaxSize().padding(
                 start = padding.calculateStartPadding(layoutDirection),
                 top = padding.calculateTopPadding(),
@@ -326,7 +326,7 @@ fun LibraryScreen(
                     start = ReaderGeometry.PageInset,
                     top = ReaderGeometry.PageInset,
                     end = ReaderGeometry.PageInset,
-                    bottom = ReaderGeometry.PageInset + padding.calculateBottomPadding() + 76.dp,
+                    bottom = ReaderGeometry.PageInset + padding.calculateBottomPadding(),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(ReaderGeometry.BlockGap),
                 verticalArrangement = Arrangement.spacedBy(if (listMode) 8.dp else 14.dp),
@@ -461,30 +461,6 @@ fun LibraryScreen(
                     )
                 }
             }
-        }
-        Row(
-            modifier = Modifier.align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 18.dp, start = 20.dp, end = 20.dp)
-                .widthIn(max = 220.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val searchModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSearchActiveChange(true) }
-            Column(searchModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Search, contentDescription = I18n.t("ui.search_books"))
-                Text(I18n.t("ui.search_books"), fontSize = 10.sp, maxLines = 1)
-            }
-            val settingsModifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenSettings)
-            Column(settingsModifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Settings, contentDescription = I18n.t("settings.title"))
-                Text(I18n.t("settings.title"), fontSize = 10.sp, maxLines = 1)
-            }
-        }
         }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(I18n.t("manage.delete")) }, text = { Text(I18n.t("manage.delete_note")) }, confirmButton = {
