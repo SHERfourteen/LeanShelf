@@ -43,7 +43,7 @@ fn decode_bytes(raw: &[u8]) -> Result<DecodedText, TxtError> {
     } else if raw.starts_with(&[0xEF, 0xBB, 0xBF]) {
         (encoding_rs::UTF_8, &raw[3..])
     } else {
-        let content = &raw[..];
+        let content = raw;
         if let Ok(text) = std::str::from_utf8(content) {
             return Ok(DecodedText {
                 text: text.into(),

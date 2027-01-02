@@ -214,7 +214,6 @@ pub fn sync_phase(
 ) -> Result<SyncResult, String> {
     let deletions = crate::library::DeletionStore::load(data_dir)?;
     crate::library::merge_deletions(&mut own.lifecycle, &deletions.states());
-    let books = books;
     let api = Api {
         client: Client::builder()
             .timeout(Duration::from_secs(45))
