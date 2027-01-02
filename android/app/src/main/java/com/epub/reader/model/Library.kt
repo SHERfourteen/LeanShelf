@@ -53,6 +53,23 @@ class Library(private val context: Context, loadImmediately: Boolean = true) {
 
     private fun load() {
         backfillTaxonomyOnce()
+        // Idempotently apply Obsidian frontmatter author/tags on every shelf load;
+        // ACTION_VIEW imports and restores can otherwise leave some Markdown books untagged.
+        // Pass explicit ids so Rust cores that require `books` also process the full shelf.
+        runCatching {
+            val entries = org.json.JSONArray(
+                checkNotNull(RustBridge.loadLibrary(dataDir)) { "Unable to read library" }
+            )
+            val ids = org.json.JSONArray()
+            for (i in 0 until entries.length()) {
+                entries.getJSONObject(i).optString("id").takeIf { it.isNotEmpty() }?.let { ids.put(it) }
+            }
+            if (ids.length() == 0) return@runCatching
+            val request = JSONObject().put("action", "md-frontmatter").put("books", ids).toString()
+            val reply = JSONObject(RustBridge.bookTaxonomy(dataDir, request) ?: return@runCatching)
+            check(reply.optBoolean("ok")) { reply.optString("error") }
+        }
+        // Re-read library.json after frontmatter updates so the shelf shows new authors/tags.
         val payload = checkNotNull(RustBridge.loadLibrary(dataDir)) { "Unable to read library" }
         // Parse before publishing: failed loads retain the currently displayed shelf.
         val loaded = json.decodeFromString<List<BookEntry>>(payload).sortedByDescending { it.lastOpened }

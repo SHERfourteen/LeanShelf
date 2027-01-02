@@ -165,7 +165,10 @@ pub fn command(root: &str, request: &Value) -> Result<Value, String> {
             json!({ "updated": outcome.metadata_updated })
         }
         "md-frontmatter" => {
-            let ids = requested_books(&library, request)?;
+            let ids = match request.get("books") {
+                Some(value) if !value.is_null() => requested_books(&library, request)?,
+                _ => Vec::new(),
+            };
             let updated = apply_md_frontmatter(&mut library, &ids);
             dirty = updated > 0;
             json!({ "updated": updated })
@@ -670,12 +673,19 @@ fn apply_md_frontmatter(library: &mut Library, ids: &[String]) -> usize {
             continue;
         }
         let path = library.books[idx].path.clone();
-        let Ok(decoded) =
-            crate::txt::detect::read_bounded_prefix(std::path::Path::new(&path), 64 * 1024)
-        else {
+        // Read raw bytes directly: txt::detect can reject a 64 KiB prefix ending
+        // mid-character, silently skipping frontmatter author/tags on those books.
+        use std::io::Read;
+        let Ok(file) = std::fs::File::open(&path) else {
             continue;
         };
-        let text = decoded.text.replace("\r\n", "\n").replace('\r', "\n");
+        let mut raw = Vec::new();
+        if file.take(64 * 1024).read_to_end(&mut raw).is_err() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&raw)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         let fm = crate::markdown::frontmatter::parse(&text);
         if fm.body_offset == 0 {
             continue;
@@ -1231,6 +1241,8 @@ mod tests {
         // Backfill on already-marked books must still pick up frontmatter tags/author.
         library.save_to(&root).unwrap();
         command(&root, &json!({"action": "backfill"})).unwrap();
+        let all = command(&root, &json!({"action": "md-frontmatter"})).unwrap();
+        assert_eq!(all["updated"], 0);
         let library = Library::load_from(&root).unwrap();
         assert_eq!(
             library
@@ -1242,6 +1254,38 @@ mod tests {
                 .len(),
             3
         );
+    }
+
+    #[test]
+    fn md_frontmatter_covers_all_real_kars_files() {
+        let dir = std::env::temp_dir().join("kars-md-local");
+        if !dir.exists() {
+            return; // real files only available on dev machine
+        }
+        let (_tmp, root) = temp_root();
+        let mut library = Library::default();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let (book, _) = library
+                .import_epub(&root, &path, None, 0, Some(name))
+                .unwrap();
+            let _ = book;
+        }
+        library.save_to(&root).unwrap();
+        let reply = command(&root, &json!({"action": "md-frontmatter"})).unwrap();
+        assert_eq!(
+            reply["updated"], 7,
+            "full md-frontmatter must cover all 7 real files"
+        );
+        let library = Library::load_from(&root).unwrap();
+        for b in &library.books {
+            assert!(!b.tags.is_empty(), "book {} has no tags", b.title);
+            assert!(!b.authors.is_empty(), "book {} has no author", b.title);
+        }
     }
 
     #[test]
