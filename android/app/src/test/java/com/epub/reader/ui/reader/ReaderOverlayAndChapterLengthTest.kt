@@ -92,7 +92,7 @@ class ReaderOverlayAndChapterLengthTest {
         controls.panelGroup = null
         controls.toggle()
         assertFalse(controls.visible)
-        controls.panelGroup = ReaderPanelGroup.Sync
+        controls.panelGroup = ReaderPanelGroup.Annotate
         controls.panel = ReaderPreferencePanel.Display
         controls.toggle()
         assertFalse(controls.visible)

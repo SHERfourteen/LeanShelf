@@ -48,11 +48,10 @@ internal fun ReaderSettingsSheet(
     publication: ReaderPublication,
     appearance: ReaderAppearance,
     onDismiss: () -> Unit,
-    initialMore: Boolean = false,
 ) {
     val layout = settings.layout
     val cssPolicy = publication.css
-    var more by rememberSaveable { mutableStateOf(initialMore) }
+
     var fontPicker by remember { mutableStateOf(false) }
     var latinPicker by remember { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -66,7 +65,6 @@ internal fun ReaderSettingsSheet(
         }
     }
     val readingScroll = rememberScrollState()
-    val moreScroll = rememberScrollState()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val closeSheet = rememberReaderSheetDismiss(sheet, onDismiss)
     val manualTypography = cssPolicy != "publisher"
@@ -74,14 +72,10 @@ internal fun ReaderSettingsSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (more && !initialMore) IconButton(onClick = { more = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, I18n.t("settings.back")) }
-                Text(I18n.t(if (more) "settings.more" else "settings.appearance_title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(I18n.t("settings.appearance_title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = closeSheet) { Text(I18n.t("settings.done")) }
             }
-            Column(Modifier.weight(1f).verticalScroll(if (more) moreScroll else readingScroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (more) {
-                    MoreSettings(settings, publication) { confirmReset = true }
-                } else {
+            Column(Modifier.weight(1f).verticalScroll(readingScroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SettingsGroup("") {
                         ReadingAppearanceSettings(
                             settings.readingAppearance, settings.readingDark,
@@ -134,8 +128,8 @@ internal fun ReaderSettingsSheet(
                             settings.updateLayout { copy(titleFontScale = it) }
                         }
                     }
-
-                }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    MoreSettings(settings, publication) { confirmReset = true }
             }
         }
     }

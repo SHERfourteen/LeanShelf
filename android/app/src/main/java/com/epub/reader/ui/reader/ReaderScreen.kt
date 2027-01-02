@@ -159,20 +159,6 @@ internal fun ReaderScreen(
     val tocOnRight = settings.tocSide == "right"
     val batteryPercent = if (showImmersiveStatus) LocalView.current.context.batteryPercentOrNull() else null
     fun immersiveStatusText() = SimpleDateFormat("HH:mm", I18n.locale).format(Date())
-    var bookmarkSnackText by remember { mutableStateOf<String?>(null) }
-    var contentAtTop by remember { mutableStateOf(true) }
-    val toggleBookmarkAtChapter: () -> Unit = {
-        annotations.toggleBookmark(currentChapter)
-        bookmarkSnackText =
-            if (!annotations.bookmarked(currentChapter)) I18n.t("annotations.bookmark_added")
-            else I18n.t("annotations.bookmark_removed")
-    }
-    LaunchedEffect(bookmarkSnackText) {
-        if (bookmarkSnackText != null) {
-            delay(1200)
-            bookmarkSnackText = null
-        }
-    }
 
     CompositionLocalProvider(LocalTextToolbar provides selection.customTextToolbar) {
         Box(
@@ -237,27 +223,6 @@ internal fun ReaderScreen(
                                     if (!ch.pressed) break
                                     ch.consume()
                                 }
-                            }
-                        }
-                    }
-                    .pointerInput(covered, contentAtTop, selection.selectionMenuVisible, textSelection != null) {
-                        if (covered || !contentAtTop || selection.selectionMenuVisible || textSelection != null) return@pointerInput
-                        val thresholdPx = 80.dp.toPx()
-                        val slopPx = viewConfiguration.touchSlop
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            var gesture = ReaderPullGestureState()
-                            while (gesture.tracking && !gesture.triggered) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed || event.changes.count { it.pressed } > 1) break
-                                val delta = change.positionChange()
-                                val update = reduceReaderPullGesture(
-                                    gesture, delta.x, delta.y, contentAtTop, slopPx, thresholdPx,
-                                )
-                                gesture = update.state
-                                if (selection.textSelection != null) break
-                                if (update.triggerBookmark) toggleBookmarkAtChapter()
                             }
                         }
                     }
@@ -346,8 +311,6 @@ internal fun ReaderScreen(
                             fontFamily = appearance.fontFamily,
                             onLinkClick = onLinkClick,
                             onTextTapped = handleTextTapped,
-                            onOverscrollDown = toggleBookmarkAtChapter,
-                            onAtTopChange = { contentAtTop = it },
                             lineSpacing = settings.layout.lineSpacing,
                             paraSpacing = settings.layout.paraSpacing,
                             textIndent = settings.layout.textIndent,
@@ -368,27 +331,6 @@ internal fun ReaderScreen(
                             fontWeight = FontWeight(settings.layout.fontWeight),
                         )
 
-                        // 书签下拉指示文字
-                        AnimatedVisibility(
-                            visible = bookmarkSnackText != null,
-                            enter = fadeIn() + slideInVertically { -it },
-                            exit = fadeOut() + slideOutVertically { -it },
-                            modifier =
-                                Modifier.align(Alignment.TopCenter).padding(top = 80.dp).zIndex(10f),
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.inverseSurface,
-                                shape = ReaderGeometry.Shape,
-                                modifier = Modifier.padding(8.dp),
-                            ) {
-                                Text(
-                                    bookmarkSnackText ?: "",
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    fontSize = 14.sp,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -460,8 +402,7 @@ internal fun ReaderScreen(
             val dismiss = { controls.panel = null }
             when (controls.panel) {
                 null -> Unit
-                ReaderPreferencePanel.Display -> ReaderSettingsSheet(settings, publication, appearance, dismiss, initialMore = false)
-                ReaderPreferencePanel.MoreSettings -> ReaderSettingsSheet(settings, publication, appearance, dismiss, initialMore = true)
+                ReaderPreferencePanel.Display -> ReaderSettingsSheet(settings, publication, appearance, dismiss)
                 ReaderPreferencePanel.Correction -> ReaderCorrectionSheet(corrections, menu.contribute, dismiss)
             }
             selection.Overlay(currentChapter, settings, annotations, dialog) { dialog = it }

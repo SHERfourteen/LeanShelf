@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 import com.zhongbai233.epub.reader.i18n.I18n
 import kotlinx.coroutines.launch
 
-internal enum class ReaderPanelGroup { Display, Find, Annotate, Sync }
+internal enum class ReaderPanelGroup { Display, Annotate }
 
 /** Horizontal, semi-transparent floating reader panel shown on a single page tap. */
 @Composable
@@ -46,7 +46,6 @@ internal fun ReaderBottomPanel(
     onShowAnnotations: () -> Unit,
     onOpenCorrection: () -> Unit,
     onToggleSearch: () -> Unit,
-    onShowStatistics: () -> Unit,
     onOpenSettings: () -> Unit,
     onSyncProgress: () -> Unit,
     syncingProgress: Boolean,
@@ -54,7 +53,6 @@ internal fun ReaderBottomPanel(
     modifier: Modifier = Modifier,
     openGroup: ReaderPanelGroup? = null,
     onOpenGroupChange: (ReaderPanelGroup?) -> Unit = {},
-    onOpenMoreSettings: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -85,46 +83,37 @@ internal fun ReaderBottomPanel(
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Display, onDismissRequest = dismiss) {
                         DropdownMenuItem(text = { Text(I18n.t(if (readerNight) "toolbar.light_mode" else "toolbar.dark_mode"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
                             onClick = { dismiss(); onToggleDayNight() })
-                        DropdownMenuItem(text = { Text(I18n.t("settings.appearance_title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenSettings) })
-                        DropdownMenuItem(text = { Text(I18n.t("settings.more"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenMoreSettings) })
+                        DropdownMenuItem(text = { Text(I18n.t("settings.appearance_title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                            onClick = { act(onOpenSettings) })
                     }
                 }
-                Box(Modifier.weight(1f)) {
-                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Search, I18n.t("reader.group_find")) {
-                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Find) null else ReaderPanelGroup.Find)
-                    }
-                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Find, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t("reader.search_book"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onToggleSearch) })
-                        DropdownMenuItem(text = { Text(I18n.t("toolbar.stats"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onShowStatistics) })
-                    }
+                ReaderPanelItem(Modifier.weight(1f), Icons.Default.Search, I18n.t("reader.group_find")) {
+                    act(onToggleSearch)
                 }
                 Box(Modifier.weight(1f)) {
                     ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Edit, I18n.t("reader.group_annotate")) {
                         onOpenGroupChange(if (openGroup == ReaderPanelGroup.Annotate) null else ReaderPanelGroup.Annotate)
                     }
                     DropdownMenu(expanded = openGroup == ReaderPanelGroup.Annotate, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onShowAnnotations) })
-                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }, onClick = { act(onOpenCorrection) })
+                        DropdownMenuItem(text = { Text(I18n.t("annotations.title"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                            onClick = { act(onShowAnnotations) })
+                        DropdownMenuItem(text = { Text(I18n.t("reader.correction"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                            onClick = { act(onOpenCorrection) })
                     }
                 }
-                Box(Modifier.weight(1f)) {
-                    ReaderPanelItem(Modifier.fillMaxWidth(), Icons.Default.Sync, I18n.t("reader.group_sync")) {
-                        onOpenGroupChange(if (openGroup == ReaderPanelGroup.Sync) null else ReaderPanelGroup.Sync)
-                    }
-                    DropdownMenu(expanded = openGroup == ReaderPanelGroup.Sync, onDismissRequest = dismiss) {
-                        DropdownMenuItem(text = { Text(I18n.t(if (syncingProgress) "reader.syncing_progress" else "reader.sync_progress"), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
-                            enabled = !syncingProgress, onClick = { act(onSyncProgress) })
-                    }
-                }
+                ReaderPanelItem(
+                    Modifier.weight(1f), Icons.Default.Sync, I18n.t("reader.group_sync"),
+                    enabled = !syncingProgress,
+                ) { act(onSyncProgress) }
             }
         }
     }
 }
 
 @Composable
-private fun ReaderPanelItem(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, action: () -> Unit) {
+private fun ReaderPanelItem(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, action: () -> Unit) {
     Column(
-        modifier.clickable(role = Role.Button, onClick = action).padding(vertical = 4.dp, horizontal = 2.dp),
+        modifier.clickable(enabled = enabled, role = Role.Button, onClick = action).padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

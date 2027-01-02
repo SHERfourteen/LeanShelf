@@ -46,8 +46,6 @@ internal fun ScrollModeContent(
     fontFamily: FontFamily,
     onLinkClick: (String) -> Unit,
     onTextTapped: () -> Unit,
-    onOverscrollDown: () -> Unit = {},
-    onAtTopChange: (Boolean) -> Unit = {},
     lineSpacing: Float = 1.5f,
     paraSpacing: Float = 0.5f,
     textIndent: Int = 2,
@@ -169,13 +167,6 @@ internal fun ScrollModeContent(
             }
     }
 
-    val atTopCallback by rememberUpdatedState(onAtTopChange)
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            listState.firstVisibleItemIndex == 0 &&
-                listState.firstVisibleItemScrollOffset <= with(scrollDensity) { 48.dp.toPx() }
-        }.distinctUntilChanged().collect { atTopCallback(it) }
-    }
     val nestedScrollConnection = remember {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(

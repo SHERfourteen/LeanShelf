@@ -32,7 +32,7 @@ internal class ReaderMenuActions(
     val returnToPrevious: () -> Unit,
 )
 
-internal enum class ReaderPreferencePanel { Display, MoreSettings, Correction }
+internal enum class ReaderPreferencePanel { Display, Correction }
 
 @Stable
 internal class ReaderControls {
@@ -153,13 +153,11 @@ internal fun BoxScope.ReaderToolbars(
             onShowAnnotations = { annotations.panelVisible = true },
             onOpenCorrection = { controls.panel = ReaderPreferencePanel.Correction },
             onToggleSearch = menu.search,
-            onShowStatistics = menu.statistics,
             onOpenSettings = { controls.panel = ReaderPreferencePanel.Display },
             onSyncProgress = menu.sync, syncingProgress = syncingProgress,
             onClosePanel = { controls.panelGroup = null; controls.visible = false },
             openGroup = controls.panelGroup,
             onOpenGroupChange = { controls.panelGroup = it },
-            onOpenMoreSettings = { controls.panel = ReaderPreferencePanel.MoreSettings },
         )
     }
     AnimatedVisibility(visible = returnPoint != null && (showControls || returnExpanded),
